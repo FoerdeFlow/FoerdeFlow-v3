@@ -1068,7 +1068,7 @@
 		},
 		"never": "noch nie",
 		"copy": {
-			"action": "Link kopieren",
+			"action": "{format}-Link kopieren",
 			"done": "Kopiert",
 			"error": "Der Link ließ sich nicht kopieren. Bitte markieren Sie ihn von Hand."
 		},

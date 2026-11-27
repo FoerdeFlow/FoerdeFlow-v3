@@ -3,15 +3,22 @@ import { z } from 'zod'
 
 export default defineEventHandler(async (event) => {
 	const params = await getValidatedRouterParams(event, async (data) => await z.object({
-		// Die Endung darf mitgeschickt werden, damit die Abo-URL auf `.ics`
-		// endet — manche Kalenderprogramme sehen nur darauf.
-		token: z.string().min(1).max(64).transform((value) => value.replace(/\.ics$/, '')),
+		// Die Endung wählt das Format. Ohne Endung gibt es ICS, und `.ics` darf
+		// mitgeschickt werden, weil manche Kalenderprogramme nur darauf sehen.
+		token: z.string().min(1).max(69).transform((value) => {
+			const match = /^(.*?)(?:\.(ics|json))?$/.exec(value)
+			return {
+				token: match?.[1] ?? value,
+				format: match?.[2] === 'json' ? 'json' as const : 'ics' as const,
+			}
+		}).refine((value) => value.token.length > 0 && value.token.length <= 64),
 	}).parseAsync(data))
+	const { token, format } = params.token
 
 	const database = useDatabase()
 
 	const calendarToken = await database.query.calendarTokens.findFirst({
-		where: eq(calendarTokens.token, params.token),
+		where: eq(calendarTokens.token, token),
 		columns: { id: true, name: true },
 		with: {
 			kinds: { columns: { eventType: true } },
@@ -109,11 +116,20 @@ export default defineEventHandler(async (event) => {
 		.set({ lastAccessedAt: sql`now()` })
 		.where(eq(calendarTokens.id, calendarToken.id))
 
-	setHeader(event, 'content-type', 'text/calendar; charset=utf-8')
-	setHeader(event, 'content-disposition', 'inline; filename="foerdeflow.ics"')
 	// Kalenderprogramme fragen den Feed regelmäßig ab; eine zwischengelagerte
 	// Antwort würde Terminänderungen verschleppen.
 	setHeader(event, 'cache-control', 'no-store')
 
-	return buildIcs(entries, { name: calendarToken.name, now: new Date() })
+	const options = { name: calendarToken.name, now: new Date() }
+
+	if(format === 'json') {
+		setHeader(event, 'content-type', 'application/json; charset=utf-8')
+		setHeader(event, 'content-disposition', 'inline; filename="foerdeflow.json"')
+		return buildCalendarJson(entries, options)
+	}
+
+	setHeader(event, 'content-type', 'text/calendar; charset=utf-8')
+	setHeader(event, 'content-disposition', 'inline; filename="foerdeflow.ics"')
+
+	return buildIcs(entries, options)
 })

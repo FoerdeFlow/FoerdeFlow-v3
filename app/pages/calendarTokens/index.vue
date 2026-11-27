@@ -14,13 +14,28 @@ const { data, refresh } = useFetch('/api/calendarTokens', {
 const editor = useTemplateRef<typeof CalendarTokenEditor>('editor')
 
 // Der Abo-Link muss absolut sein, damit er sich in ein Kalenderprogramm
-// einfügen lässt. Die Endung `.ics` nimmt der Endpunkt entgegen und verwirft sie.
+// einfügen lässt. Die Endung wählt das Format: `.ics` für Kalenderprogramme,
+// `.json` für eigene Auswertungen desselben Feeds.
+const formats = [ 'ics', 'json' ] as const
+type Format = typeof formats[number]
+
 const requestUrl = useRequestURL()
-function subscriptionUrl(token: string) {
-	return `${requestUrl.origin}/api/calendar/${token}.ics`
+function subscriptionUrl(token: string, format: Format) {
+	return `${requestUrl.origin}/api/calendar/${token}.${format}`
 }
 
+// Merkt sich, welcher Link zuletzt kopiert wurde, als `token.format`.
 const copied = ref<string | null>(null)
+
+function isCopied(token: string, format: Format) {
+	return copied.value === `${token}.${format}`
+}
+
+function copyLabel(token: string, format: Format) {
+	return isCopied(token, format)
+		? t('calendarToken.copy.done')
+		: t('calendarToken.copy.action', { format: format.toUpperCase() })
+}
 
 // Eine leere Auswahl schränkt nicht ein und wird deshalb als „alle“ gezeigt,
 // nicht als leeres Feld.
@@ -36,14 +51,14 @@ function describeOrganizationItems(items: { organizationItem: { code: string, na
 	return items.map((item) => formatOrganizationItem(item.organizationItem)).join(', ')
 }
 
-async function copy(token: string) {
+async function copy(token: string, format: Format) {
 	try {
-		await navigator.clipboard.writeText(subscriptionUrl(token))
-		copied.value = token
+		await navigator.clipboard.writeText(subscriptionUrl(token, format))
+		copied.value = `${token}.${format}`
 	} catch(_) {
 		alertStore.showAlert({
 			type: 'danger',
-			title: t('calendarToken.copy.action'),
+			title: t('calendarToken.copy.action', { format: format.toUpperCase() }),
 			text: t('calendarToken.copy.error'),
 		})
 	}
@@ -107,20 +122,25 @@ KernTable(
 	template(#url-header)
 		| {{ $t('calendarToken.field.url') }}
 	template(#url-body="{ item }")
-		code.ff3-token {{ subscriptionUrl(item.token) }}
+		ul.ff3-links
+			li(
+				v-for="format in formats"
+				:key="format"
+			)
+				span.ff3-format {{ format.toUpperCase() }}
+				code.ff3-token {{ subscriptionUrl(item.token, format) }}
+				button.kern-btn.kern-btn--x-small.kern-btn--tertiary(
+					@click="copy(item.token, format)"
+				)
+					span.kern-icon(
+						aria-hidden="true"
+						:class="isCopied(item.token, format) ? 'kern-icon--check' : 'kern-icon--content-copy'"
+					)
+					span.kern-label.kern-sr-only {{ copyLabel(item.token, format) }}
 	template(#lastAccessedAt-header)
 		| {{ $t('calendarToken.field.lastAccessedAt') }}
 	template(#lastAccessedAt-body="{ item }")
 		| {{ item.lastAccessedAt ? formatDatetime(item.lastAccessedAt, 'compact') : $t('calendarToken.never') }}
-	template(#actions="{ item }")
-		button.kern-btn.kern-btn--tertiary(
-			@click="copy(item.token)"
-		)
-			span.kern-icon(
-				aria-hidden="true"
-				:class="copied === item.token ? 'kern-icon--check' : 'kern-icon--content-copy'"
-			)
-			span.kern-label.kern-sr-only {{ copied === item.token ? $t('calendarToken.copy.done') : $t('calendarToken.copy.action') }}
 CalendarTokenEditor(
 	ref="editor"
 	@refresh="refresh"
@@ -128,6 +148,26 @@ CalendarTokenEditor(
 </template>
 
 <style scoped>
+/* Je Format eine Zeile: Kürzel, Link, Kopierknopf. */
+.ff3-links {
+	display: grid;
+	grid-template-columns: auto 1fr auto;
+	align-items: center;
+	gap: var(--kern-metric-space-x-small, 0.25rem) var(--kern-metric-space-small, 0.5rem);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ff3-links li {
+	display: contents;
+}
+
+.ff3-format {
+	font-size: 0.875em;
+	font-weight: 600;
+}
+
 /* Der Link ist lang und darf die Tabelle nicht auseinanderziehen. */
 .ff3-token {
 	overflow-wrap: anywhere;

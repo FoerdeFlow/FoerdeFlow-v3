@@ -88,6 +88,21 @@ const dayFormatter = new Intl.DateTimeFormat('en-CA', {
 })
 
 /**
+ * Schreibt einen Tag als `2026-09-28`, gesehen aus der Zeitzone der Anwendung.
+ *
+ * @param date - Der Zeitpunkt, dessen Tag gemeint ist
+ * @param addDays - Wie viele Tage danach gemeint sind
+ * @returns Der Tag in ISO-Schreibweise
+ */
+export function formatCalendarDay(date: Date, addDays = 0): string {
+	const [ year = '1970', month = '01', day = '01' ] = dayFormatter.format(date).split('-')
+	// Über UTC rechnen, damit weder die Zeitzone des Servers noch eine
+	// Sommerzeitumstellung den Tag verschieben kann.
+	const shifted = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + addDays))
+	return shifted.toISOString().slice(0, 10)
+}
+
+/**
  * Schreibt einen Tag als `20260928`, gesehen aus der Zeitzone der Anwendung.
  *
  * @param date - Der Zeitpunkt, dessen Tag gemeint ist
@@ -95,11 +110,7 @@ const dayFormatter = new Intl.DateTimeFormat('en-CA', {
  * @returns Der Wert für ein DATE-Feld
  */
 function formatDay(date: Date, addDays = 0): string {
-	const [ year = '1970', month = '01', day = '01' ] = dayFormatter.format(date).split('-')
-	// Über UTC rechnen, damit weder die Zeitzone des Servers noch eine
-	// Sommerzeitumstellung den Tag verschieben kann.
-	const shifted = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) + addDays))
-	return shifted.toISOString().slice(0, 10).replace(/-/g, '')
+	return formatCalendarDay(date, addDays).replace(/-/g, '')
 }
 
 /**
