@@ -1,6 +1,7 @@
 import type {
 	BudgetPlanFormModel,
 	ExpenseAuthorizationFormModel,
+	InvoiceFormModel,
 	LongtermContractFormModel,
 	PaymentOrderFormModel,
 	RepresentationAllowanceFormModel,
@@ -99,6 +100,30 @@ const encoders = {
 			budget: model.budget?.id ?? null,
 		}),
 	}),
+	invoices: (model: InvoiceFormModel) => {
+		const notSubject = model.lines.some((line) => line.vatCategory === 'O')
+		const exempt = notSubject || model.lines.some((line) => line.vatCategory === 'E')
+		return {
+			data: JSON.stringify({
+				...model,
+				bankAccount: model.bankAccount?.id ?? null,
+				deliveryDate: serializeDate(model.deliveryDate),
+				periodStartDate: serializeDate(model.periodStartDate),
+				periodEndDate: serializeDate(model.periodEndDate),
+				buyerVatId: notSubject ? null : model.buyerVatId,
+				vatExemptionReasonCode: notSubject
+					? invoiceExemptionReasonCodes.O[0]
+					: exempt ? model.vatExemptionReasonCode : null,
+				vatExemptionReason: exempt ? model.vatExemptionReason : null,
+				lines: model.lines.map(({ id: _id, ...line }) => ({
+					...line,
+					vatRate: line.vatCategory === 'S'
+						? line.vatRate
+						: line.vatCategory === 'E' ? 0 : null,
+				})),
+			}),
+		}
+	},
 	representationAllowances: (model: RepresentationAllowanceFormModel) => ({
 		data: JSON.stringify({
 			title: model.title,

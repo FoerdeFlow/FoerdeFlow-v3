@@ -1,5 +1,11 @@
 /** The fields of a form model that hold a date instead of a plain value. */
-export const processFormDateFields = [ 'startDate', 'endDate' ]
+export const processFormDateFields = [
+	'startDate',
+	'endDate',
+	'deliveryDate',
+	'periodStartDate',
+	'periodEndDate',
+]
 
 /**
  * Turns a serialized date back into a `Date`, so that the date inputs of the

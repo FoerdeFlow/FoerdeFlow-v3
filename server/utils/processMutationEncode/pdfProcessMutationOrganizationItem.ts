@@ -37,6 +37,7 @@ export function pdfProcessMutationOrganizationItem(
 			return budgetOriginOrganizationItem(data)
 		// For a journey it is the unit of the role, kept with the data.
 		case 'representationAllowances':
+		case 'invoices':
 		case 'travelPermits':
 		case 'travelAdvances':
 		case 'travelClaims':

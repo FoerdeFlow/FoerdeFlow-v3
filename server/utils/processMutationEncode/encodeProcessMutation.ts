@@ -40,6 +40,11 @@ const encoders = {
 		pdf: pdfEncodeRepresentationAllowance,
 		title: titleEncodeRepresentationAllowance,
 	},
+	invoice: {
+		html: htmlEncodeInvoice,
+		pdf: pdfEncodeInvoice,
+		title: titleEncodeInvoice,
+	},
 	travelPermit: {
 		html: htmlEncodeTravelPermit,
 		pdf: pdfEncodeTravelPermit,

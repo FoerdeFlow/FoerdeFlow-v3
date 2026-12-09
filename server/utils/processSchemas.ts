@@ -87,6 +87,11 @@ export const processSchemas = {
 		update: null,
 		delete: null,
 	},
+	invoices: {
+		create: invoiceCreateSchema,
+		update: null,
+		delete: null,
+	},
 	longtermContracts: {
 		create: z.strictObject({
 			budget: z.uuid(),

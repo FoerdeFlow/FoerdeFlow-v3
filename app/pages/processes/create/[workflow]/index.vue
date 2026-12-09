@@ -6,6 +6,7 @@ import { FetchError } from 'ofetch'
 import type {
 	BudgetPlanFormModel,
 	ExpenseAuthorizationFormModel,
+	InvoiceFormModel,
 	KernTaskListItems,
 	LongtermContractFormModel,
 	OrganizationItem,
@@ -24,6 +25,7 @@ import type {
 import {
 	BudgetPlanForm,
 	ExpenseAuthorizationForm,
+	InvoiceForm,
 	LongtermContractForm,
 	PaymentOrderForm,
 	RepresentationAllowanceForm,
@@ -212,6 +214,29 @@ const model = ref({
 		description: null,
 		amount: 0,
 	} satisfies PaymentOrderFormModel,
+	invoice: {
+		bankAccount: null,
+		title: '',
+		note: null,
+		buyerReference: '',
+		orderReference: null,
+		buyerName: '',
+		buyerStreet: null,
+		buyerPostcode: '',
+		buyerCity: '',
+		buyerCountry: 'DE',
+		buyerElectronicAddressScheme: 'EM',
+		buyerElectronicAddress: '',
+		buyerVatId: null,
+		deliveryDate: null,
+		periodStartDate: null,
+		periodEndDate: null,
+		paymentTermDays: 30,
+		paymentTerms: null,
+		vatExemptionReasonCode: null,
+		vatExemptionReason: null,
+		lines: [],
+	} satisfies InvoiceFormModel,
 	representationAllowance: {
 		title: '',
 		description: null,
@@ -313,6 +338,7 @@ const formsByTable: Record<string, Component> = {
 	expenseAuthorizations: ExpenseAuthorizationForm,
 	longtermContracts: LongtermContractForm,
 	paymentOrders: PaymentOrderForm,
+	invoices: InvoiceForm,
 	representationAllowances: RepresentationAllowanceForm,
 	travelPermits: TravelPermitForm,
 	travelAdvances: TravelAdvanceForm,
@@ -342,8 +368,10 @@ const mutationForms = computed(() => {
 			key: modelKey(mutation.table),
 			meta: mutation.meta,
 			// Set only where the workflow ties the budgets to the initiator, so
-			// that every other mutation keeps offering all of them.
-			organizationItem: metaBudgetScope(mutation.meta) === 'initiator'
+			// that every other mutation keeps offering all of them. An invoice
+			// is always issued by the initiator and paid to one of its accounts.
+			organizationItem: mutation.table === 'invoices' ||
+				metaBudgetScope(mutation.meta) === 'initiator'
 				? initiatorOrganizationItem.value?.id ?? null
 				: null,
 			presets: mutation.resolvedPresets,

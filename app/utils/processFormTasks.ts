@@ -2,6 +2,7 @@ import type { Presets } from '#shared/utils/presets'
 import type {
 	BudgetPlanFormModel,
 	ExpenseAuthorizationFormModel,
+	InvoiceFormModel,
 	KernTaskListItems,
 	LongtermContractFormModel,
 	PaymentOrderFormModel,
@@ -550,6 +551,59 @@ function workflowCustomPersonPhotoTasks(): Tasks {
  * @param meta - The meta data of the mutation
  * @returns The title and the tasks of the form or `null` if there is no form
  */
+function invoiceTasks(model: InvoiceFormModel, presets: Presets): Tasks {
+	const buyerViolations = invoiceBuyerViolations(model)
+	const buyerTouched = !!(model.buyerName || model.buyerReference || model.buyerCity || model.buyerPostcode)
+	const serviceDateViolations = invoiceServiceDateViolations(model)
+	const titleSet = !!model.title || presetFixed(presets, 'title')
+	const linesValid = model.lines.length > 0 && invoiceLineViolations(model).length === 0
+
+	return [
+		...presetVisible(presets, 'bankAccount')
+			? [ {
+				id: 'invoice-seller',
+				label: 'Rechnungssteller und Konto',
+				status: model.bankAccount || presetFixed(presets, 'bankAccount') ? 'done' : 'open',
+			} ] satisfies Tasks
+			: [],
+		...presetVisible(presets, 'buyerName', 'buyerReference', 'buyerPostcode', 'buyerCity',
+			'buyerCountry', 'buyerElectronicAddress')
+			? [ {
+				id: 'invoice-buyer',
+				label: 'Käufer angeben',
+				status: buyerViolations.length === 0
+					? 'done'
+					: buyerTouched
+						? 'partial'
+						: 'open',
+			} ] satisfies Tasks
+			: [],
+		...presetVisible(presets, 'title', 'deliveryDate', 'periodStartDate', 'periodEndDate',
+			'paymentTermDays')
+			? [ {
+				id: 'invoice-details',
+				label: 'Angaben zur Rechnung',
+				status: titleSet && serviceDateViolations.length === 0
+					? 'done'
+					: titleSet || model.deliveryDate || model.periodStartDate
+						? 'partial'
+						: 'open',
+			} ] satisfies Tasks
+			: [],
+		...presetVisible(presets, 'lines')
+			? [ {
+				id: 'invoice-lines',
+				label: 'Positionen hinzufügen',
+				status: presetFixed(presets, 'lines') || linesValid
+					? 'done'
+					: model.lines.length > 0
+						? 'partial'
+						: 'open',
+			} ] satisfies Tasks
+			: [],
+	]
+}
+
 export function processFormTasks(
 	table: string,
 	model: unknown,
@@ -585,6 +639,11 @@ export function processFormTasks(
 			return {
 				title: 'Details zur Zahlungsanweisung',
 				tasks: paymentOrderTasks(model as PaymentOrderFormModel, parsed),
+			}
+		case 'invoices':
+			return {
+				title: 'Details zur Rechnung',
+				tasks: invoiceTasks(model as InvoiceFormModel, parsed),
 			}
 		case 'longtermContracts':
 			return {

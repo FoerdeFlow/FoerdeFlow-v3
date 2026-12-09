@@ -1,6 +1,6 @@
 import type z from 'zod'
 
-import { and, eq, gt, inArray, type InferInsertModel, isNull, or } from 'drizzle-orm'
+import { and, eq, gt, inArray, type InferInsertModel, isNull, or, sql } from 'drizzle-orm'
 import { access, copyFile } from 'node:fs/promises'
 import { mapGender } from 'openslides-client/utils/mapGender'
 
@@ -227,6 +227,123 @@ async function createPaymentOrder(
 			statusMessage: 'Zahlungsanweisung konnte nicht erstellt werden',
 		})
 	}
+
+	return result.id
+}
+
+/**
+ * Converts a date of the stored process data to the day it stands for.
+ *
+ * @param value - The date as stored, an ISO timestamp at midnight UTC
+ * @returns The day as `YYYY-MM-DD`
+ */
+function processDataDay(value: string | null) {
+	return value ? new Date(value).toISOString().slice(0, 10) : null
+}
+
+/**
+ * Issues an invoice: the number, the issue date and the due date are assigned
+ * now, and the data of the seller and the bank details are copied into it, so
+ * that the invoice stays as it was sent.
+ *
+ * @param tx - The transaction to write in
+ * @param _dataId - Unused, an invoice is always created anew
+ * @param data - The data of the mutation
+ * @returns The id of the invoice that was created
+ */
+async function createInvoice(
+	tx: ReturnType<typeof useDatabase>,
+	_dataId: string | null,
+	data: Omit<InvoiceCreateData, 'deliveryDate' | 'periodStartDate' | 'periodEndDate'> & {
+		organizationItem: string
+		deliveryDate: string | null
+		periodStartDate: string | null
+		periodEndDate: string | null
+	},
+) {
+	const { lines, ...invoice } = data
+
+	const organizationItem = await tx.query.organizationItems.findFirst({
+		where: eq(organizationItems.id, data.organizationItem),
+		columns: { name: true },
+	})
+	const account = await tx.query.bankAccounts.findFirst({
+		where: eq(bankAccounts.id, data.bankAccount),
+		columns: { name: true, iban: true },
+	})
+	if(!organizationItem || !account) {
+		throw createError({
+			statusCode: 409,
+			statusMessage: 'Organisationseinheit oder Bankkonto der Rechnung existieren nicht mehr',
+		})
+	}
+
+	const seller = await readInvoiceSeller(tx, organizationItem.name)
+	const violations = invoiceSellerViolations(seller, lines.map((line) => line.vatCategory))
+	if(violations.length > 0) {
+		throw createError({
+			statusCode: 409,
+			statusMessage: 'Die Angaben zum Rechnungssteller sind unvollständig',
+			data: { violations },
+		})
+	}
+
+	const issueDate = getToday()
+	const year = Number(issueDate.slice(0, 4))
+	const [ counter ] = await tx
+		.insert(invoiceNumberCounters)
+		.values({ year, lastNumber: 1 })
+		.onConflictDoUpdate({
+			target: invoiceNumberCounters.year,
+			set: { lastNumber: sql`${invoiceNumberCounters.lastNumber} + 1` },
+		})
+		.returning({ lastNumber: invoiceNumberCounters.lastNumber })
+	const settingsRow = await tx.query.settings.findFirst({
+		columns: { invoiceNumberPrefix: true },
+	})
+	const number = formatInvoiceNumber(settingsRow?.invoiceNumberPrefix ?? '', year, counter?.lastNumber ?? 1)
+
+	const totals = calculateInvoiceTotals(lines)
+	const exempt = lines.some((line) => line.vatCategory !== 'S')
+	const [ result ] = await tx
+		.insert(invoices)
+		.values({
+			...invoice,
+			number,
+			issueDate,
+			dueDate: invoiceDueDate(new Date(`${issueDate}T00:00:00Z`), data.paymentTermDays)
+				.toISOString().slice(0, 10),
+			deliveryDate: processDataDay(data.deliveryDate),
+			periodStartDate: processDataDay(data.periodStartDate),
+			periodEndDate: processDataDay(data.periodEndDate),
+			// A buyer of an invoice that is not subject to VAT has no VAT
+			// identifier on it (BR-O-2), the reason of an exemption only goes with
+			// the categories that need one.
+			buyerVatId: lines.some((line) => line.vatCategory === 'O') ? null : data.buyerVatId,
+			vatExemptionReasonCode: exempt ? data.vatExemptionReasonCode : null,
+			vatExemptionReason: exempt ? data.vatExemptionReason : null,
+			seller,
+			payeeIban: account.iban,
+			payeeName: account.name,
+			netAmount: totals.netAmount,
+			vatAmount: totals.vatAmount,
+			totalAmount: totals.totalAmount,
+		})
+		.returning({ id: invoices.id })
+
+	if(!result) {
+		throw createError({
+			statusCode: 500,
+			statusMessage: 'Rechnung konnte nicht erstellt werden',
+		})
+	}
+
+	await tx.insert(invoiceLines).values(lines.map((line) => ({
+		...line,
+		invoice: result.id,
+		netAmount: invoiceLineNetAmount(line),
+		vatRate: line.vatCategory === 'O' ? null : line.vatCategory === 'E' ? 0 : line.vatRate,
+	})))
 
 	return result.id
 }
@@ -720,6 +837,11 @@ export async function applyProcessMutations(
 			},
 			paymentOrders: {
 				create: createPaymentOrder,
+				update: () => { /**/ },
+				delete: () => { /**/ },
+			},
+			invoices: {
+				create: createInvoice,
 				update: () => { /**/ },
 				delete: () => { /**/ },
 			},

@@ -1,3 +1,5 @@
+import type { InvoiceSeller, InvoiceVatCategory } from '#shared/utils/invoice'
+
 interface BudgetPlanProcessMutation {
 	id?: string
 	budget: {
@@ -167,6 +169,53 @@ interface RepresentationAllowanceProcessMutation {
 	}[]
 }
 
+export interface InvoiceProcessMutation {
+	id?: string
+	// Only known once the invoice has been issued.
+	number?: string
+	issueDate?: string
+	dueDate?: string
+	seller?: InvoiceSeller
+	organizationItem: {
+		id?: string
+		name: string
+		code: string
+	} | null
+	bankAccount: {
+		name: string
+		iban: string
+	} | null
+	title: string
+	note: string | null
+	buyerReference: string
+	orderReference: string | null
+	buyerName: string
+	buyerStreet: string | null
+	buyerPostcode: string
+	buyerCity: string
+	buyerCountry: string
+	buyerElectronicAddressScheme: string
+	buyerElectronicAddress: string
+	buyerVatId: string | null
+	deliveryDate: string | null
+	periodStartDate: string | null
+	periodEndDate: string | null
+	paymentTermDays: number
+	paymentTerms: string | null
+	vatExemptionReasonCode: string | null
+	vatExemptionReason: string | null
+	lines: {
+		ord: number
+		name: string
+		description: string | null
+		quantity: number
+		unitCode: string
+		unitPrice: number
+		vatCategory: InvoiceVatCategory
+		vatRate: number | null
+	}[]
+}
+
 interface TravelCoded {
 	code: string
 	name: string
@@ -255,6 +304,7 @@ export interface ExpandedProcessMutations {
 	paymentOrder: PaymentOrderProcessMutation
 	longtermContract: LongtermContractProcessMutation
 	representationAllowance: RepresentationAllowanceProcessMutation
+	invoice: InvoiceProcessMutation
 	travelPermit: TravelPermitProcessMutation
 	travelAdvance: TravelAdvanceProcessMutation
 	travelClaim: TravelClaimProcessMutation

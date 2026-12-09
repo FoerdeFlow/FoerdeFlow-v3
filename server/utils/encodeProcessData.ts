@@ -460,6 +460,23 @@ const encoders = {
 			? await encodeAffectedPerson(tx, model.recipientPerson)
 			: null,
 	}),
+	invoices: async (
+		tx: ReturnType<typeof useDatabase>,
+		model: z.infer<typeof processSchemas.invoices.create> & {
+			organizationItem: string
+		},
+	) => ({
+		...model,
+		organizationItem: await encodeOrganizationItem(tx, model.organizationItem),
+		bankAccount: await tx.query.bankAccounts.findFirst({
+			where: eq(bankAccounts.id, model.bankAccount),
+			columns: {
+				id: true,
+				name: true,
+				iban: true,
+			},
+		}) ?? null,
+	}),
 	travelPermits: encodeTravelPermit,
 	travelAdvances: async (
 		tx: ReturnType<typeof useDatabase>,

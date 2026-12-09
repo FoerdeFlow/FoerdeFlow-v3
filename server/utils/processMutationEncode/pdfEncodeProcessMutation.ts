@@ -35,6 +35,8 @@ export async function pdfEncodeProcessMutation(
 			return await pdfEncodeLongtermContract(data, options)
 		case 'representationAllowances':
 			return await pdfEncodeRepresentationAllowance(data, options)
+		case 'invoices':
+			return await pdfEncodeInvoice(data, options)
 		case 'travelPermits':
 			return await pdfEncodeTravelPermit(data, options)
 		case 'travelAdvances':

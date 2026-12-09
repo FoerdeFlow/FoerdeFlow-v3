@@ -132,6 +132,15 @@ const subPages: KernCardNavItems = [
 		permission: 'representationAllowances.read',
 	},
 	{
+		title: 'Ausgangsrechnungen',
+		description: 'Gestellte Rechnungen als XRechnung',
+		link: {
+			name: 'organizationItems-organizationItem-invoices',
+			params: { organizationItem: route.params.organizationItem },
+		},
+		permission: 'invoices.read',
+	},
+	{
 		title: 'Bankkonten',
 		description: 'Konten, Kontoauszüge und Zahlungen',
 		link: {

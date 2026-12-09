@@ -3,13 +3,14 @@
  *
  * Bewusst ohne Berechtigungsprüfung: die Angaben erscheinen im Impressum sowie
  * in der Datenschutz- und Barrierefreiheitserklärung und müssen deshalb auch
- * ohne Anmeldung abrufbar sein.
+ * ohne Anmeldung abrufbar sein. Ausgenommen ist der Rechnungskontakt: er nennt
+ * eine Person und wird nur mit Leserecht auf die Einstellungen ausgeliefert.
  */
 export default defineEventHandler(async () => {
 	const database = useDatabase()
 
 	const existing = await database.query.settings.findFirst()
-	if(existing) return existing
+	if(existing) return withoutPrivateFields(existing)
 
 	// Die Zeile legt die Migration an. Fehlt sie doch, wird sie hier mit
 	// Leerwerten ergänzt, damit die Seiten weiterhin ausgeliefert werden.
@@ -25,5 +26,10 @@ export default defineEventHandler(async () => {
 			statusMessage: 'Einstellungen konnten nicht geladen werden',
 		})
 	}
-	return created
+	return withoutPrivateFields(created)
 })
+
+function withoutPrivateFields<T extends typeof settings.$inferSelect>(row: T): T {
+	if(hasPermission('settings.read') || hasPermission('settings.update')) return row
+	return { ...row, invoiceContactName: '', invoiceContactPhone: '', invoiceContactEmail: '' }
+}

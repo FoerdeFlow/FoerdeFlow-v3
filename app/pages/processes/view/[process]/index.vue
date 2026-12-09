@@ -8,6 +8,7 @@ import type {
 import type {
 	BudgetPlanFormModel,
 	ExpenseAuthorizationFormModel,
+	InvoiceFormModel,
 	LongtermContractFormModel,
 	PaymentOrderFormModel,
 	RepresentationAllowanceFormModel,
@@ -79,6 +80,7 @@ const asExpenseAuthorization = (data: unknown) => data as ExpenseAuthorizationFo
 const asLongtermContract = (data: unknown) => data as LongtermContractFormModel
 const asPaymentOrder = (data: unknown) => data as PaymentOrderFormModel
 const asRepresentationAllowance = (data: unknown) => data as RepresentationAllowanceFormModel
+const asInvoice = (data: unknown) => data as InvoiceFormModel
 const asCandidate = (data: unknown) => data as WorkflowCustomCandidateFormModel
 const asPerson = (data: unknown) => data as WorkflowCustomPersonFormModel
 const asPersonIban = (data: unknown) => data as WorkflowCustomPersonIbanFormModel
@@ -180,6 +182,12 @@ section.my-8(
 		readonly
 		selected-item="summary"
 		:model-value="asRepresentationAllowance(mutation.data)"
+	)
+	InvoiceForm(
+		v-if="mutation.mutation.table === 'invoices'"
+		readonly
+		selected-item="summary"
+		:model-value="asInvoice(mutation.data)"
 	)
 	TravelPermitForm(
 		v-if="mutation.mutation.table === 'travelPermits'"

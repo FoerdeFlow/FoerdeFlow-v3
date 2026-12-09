@@ -5,6 +5,7 @@ export const pdfSupportedMutationTables = [
 	'paymentOrders',
 	'longtermContracts',
 	'representationAllowances',
+	'invoices',
 	'travelPermits',
 	'travelAdvances',
 	'travelClaims',

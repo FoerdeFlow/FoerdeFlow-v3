@@ -48,6 +48,21 @@ export const settings = pgTable('settings', {
 	accessibilityArbitrationBody: varchar({ length: 1024 }).notNull().default(''),
 	accessibilityEasyLanguage: varchar({ length: 4096 }).notNull().default(''),
 	accessibilitySignLanguage: varchar({ length: 4096 }).notNull().default(''),
+
+	// Rechnungsstellung (XRechnung). Name, Rechtsform und USt-IdNr. stammen aus
+	// dem Impressum.
+	sellerStreet: varchar({ length: 256 }).notNull().default(''),
+	sellerPostcode: varchar({ length: 16 }).notNull().default(''),
+	sellerCity: varchar({ length: 256 }).notNull().default(''),
+	sellerCountry: varchar({ length: 2 }).notNull().default('DE'),
+	taxNumber: varchar({ length: 64 }).notNull().default(''),
+	sellerIdentifier: varchar({ length: 256 }).notNull().default(''),
+	sellerElectronicAddressScheme: varchar({ length: 8 }).notNull().default('EM'),
+	sellerElectronicAddress: varchar({ length: 256 }).notNull().default(''),
+	invoiceContactName: varchar({ length: 256 }).notNull().default(''),
+	invoiceContactPhone: varchar({ length: 256 }).notNull().default(''),
+	invoiceContactEmail: varchar({ length: 256 }).notNull().default(''),
+	invoiceNumberPrefix: varchar({ length: 16 }).notNull().default('RE'),
 }, (table) => [
 	check('settings_singleton', sql`${table.id} = 1`),
 ])

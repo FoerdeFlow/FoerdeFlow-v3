@@ -179,6 +179,19 @@ const resolveTravelPermitItems: Resolver = async (database, value) => {
 	}))
 }
 
+const resolveBankAccount: Resolver = async (database, value) => {
+	if(typeof value !== 'string') return null
+	return await database.query.bankAccounts.findFirst({
+		where: eq(bankAccounts.id, value),
+		with: {
+			organizationItem: {
+				columns: { id: true, code: true, name: true },
+			},
+		},
+		columns: { id: true, name: true, iban: true, organizationItem: true },
+	}) ?? null
+}
+
 const resolvers: Record<string, Record<string, Resolver>> = {
 	budgetPlans: {
 		budget: resolveBudget,
@@ -200,6 +213,9 @@ const resolvers: Record<string, Record<string, Resolver>> = {
 	},
 	representationAllowances: {
 		recipients: resolveRecipients,
+	},
+	invoices: {
+		bankAccount: resolveBankAccount,
 	},
 	candidates: {
 		electionCommittee: resolveElectionCommittee,

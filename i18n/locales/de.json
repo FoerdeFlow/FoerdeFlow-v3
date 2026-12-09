@@ -66,6 +66,7 @@
 			"permissions": "Berechtigungen",
 			"announcements": "Ankündigungen",
 			"paymentOrders": "Zahlungsanweisungen",
+			"invoices": "Ausgangsrechnungen",
 			"settings": "Einstellungen",
 			"inventoryItems": "Inventar",
 			"inventoryLoans": "Ausleihen",
@@ -388,6 +389,63 @@
 				"title": "Fehler beim Löschen",
 				"message": "Beim Löschen der Zahlungsanweisung ist ein unbekannter Fehler aufgetreten. Bitte kontaktieren Sie den Administrator oder versuchen Sie es erneut."
 			}
+		}
+	},
+	"invoice": {
+		"title": "Ausgangsrechnungen",
+		"mutationTitle": "Daten zur Rechnung",
+		"menu": {
+			"title": "Ausgangsrechnungen",
+			"description": "Rechnungen der Organisationseinheit an Dritte, als XRechnung zum Herunterladen."
+		},
+		"table": {
+			"caption": "Liste der Ausgangsrechnungen"
+		},
+		"field": {
+			"number": "Rechnungsnummer",
+			"issueDate": "Rechnungsdatum",
+			"dueDate": "Fällig am",
+			"buyer": "Käufer",
+			"title": "Bezeichnung",
+			"totalAmount": "Bruttobetrag"
+		},
+		"vatCategory": {
+			"S": "Steuerpflichtig",
+			"E": "Steuerbefreit",
+			"O": "Nicht steuerbar"
+		},
+		"electronicAddressScheme": {
+			"EM": "E-Mail-Adresse",
+			"0204": "Leitweg-ID",
+			"9930": "USt-IdNr."
+		},
+		"unit": {
+			"C62": "Stück",
+			"H87": "Teil",
+			"HUR": "Stunde",
+			"DAY": "Tag",
+			"WEE": "Woche",
+			"MON": "Monat",
+			"ANN": "Jahr",
+			"LS": "Pauschale",
+			"SET": "Satz",
+			"KGM": "Kilogramm",
+			"MTR": "Meter",
+			"LTR": "Liter",
+			"KMT": "Kilometer"
+		},
+		"tasks": {
+			"seller": "Rechnungssteller",
+			"buyer": "Käufer",
+			"details": "Angaben zur Rechnung",
+			"lines": "Positionen"
+		},
+		"view": {
+			"title": "Rechnung ansehen"
+		},
+		"download": {
+			"xml": "XRechnung herunterladen",
+			"pdf": "Sichtversion öffnen"
 		}
 	},
 	"longtermContract": {

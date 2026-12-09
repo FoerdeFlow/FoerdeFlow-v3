@@ -30,7 +30,21 @@ interface Model {
 	accessibilityArbitrationBody: string
 	accessibilityEasyLanguage: string
 	accessibilitySignLanguage: string
+	sellerStreet: string
+	sellerPostcode: string
+	sellerCity: string
+	sellerCountry: string
+	taxNumber: string
+	sellerIdentifier: string
+	sellerElectronicAddressScheme: string
+	sellerElectronicAddress: string
+	invoiceContactName: string
+	invoiceContactPhone: string
+	invoiceContactEmail: string
+	invoiceNumberPrefix: string
 }
+
+const electronicAddressSchemeId = useId()
 
 const itemModel = ref<Model | null>(null)
 const model = ref<Model | null>(null)
@@ -150,6 +164,100 @@ KernDialog(
 						label="Umsatzsteuer-Identifikationsnummer"
 						hint="Nur ausfüllen, wenn eine Nummer nach § 27a UStG vorliegt."
 						:max="256"
+					)
+
+			h3.kern-title.kern-title--small Rechnungsstellung (XRechnung)
+			p.kern-body
+				| Name, Rechtsform und Umsatzsteuer-Identifikationsnummer werden aus dem
+				| Impressum übernommen.
+			.kern-row
+				.kern-col
+					SettingsTextInput(
+						v-model="model.sellerStreet"
+						label="Straße und Hausnummer"
+						:max="256"
+					)
+			.kern-row
+				.kern-col
+					SettingsTextInput(
+						v-model="model.sellerPostcode"
+						label="Postleitzahl"
+						:max="16"
+					)
+				.kern-col
+					SettingsTextInput(
+						v-model="model.sellerCity"
+						label="Ort"
+						:max="256"
+					)
+				.kern-col
+					SettingsTextInput(
+						v-model="model.sellerCountry"
+						label="Ländercode"
+						hint="Zweistellig nach ISO 3166-1, etwa DE."
+						:max="2"
+					)
+			.kern-row
+				.kern-col
+					SettingsTextInput(
+						v-model="model.taxNumber"
+						label="Steuernummer"
+						:max="64"
+					)
+				.kern-col
+					SettingsTextInput(
+						v-model="model.sellerIdentifier"
+						label="Kennung des Rechnungsstellers"
+						hint="Pflicht, wenn keine USt-IdNr. auf der Rechnung steht, etwa die Kreditorennummer beim Käufer."
+						:max="256"
+					)
+			.kern-row
+				.kern-col
+					.kern-form-input
+						label.kern-label(:for="electronicAddressSchemeId") Art der elektronischen Adresse
+						.kern-form-input__select-wrapper
+							select.kern-form-input__select(
+								:id="electronicAddressSchemeId"
+								v-model="model.sellerElectronicAddressScheme"
+							)
+								option(
+									v-for="scheme in invoiceElectronicAddressSchemes"
+									:key="scheme"
+									:value="scheme"
+								) {{ $t(`invoice.electronicAddressScheme.${scheme}`) }}
+				.kern-col
+					SettingsTextInput(
+						v-model="model.sellerElectronicAddress"
+						label="Elektronische Adresse"
+						hint="Adresse, unter der Antworten auf Rechnungen eingehen."
+						:max="256"
+					)
+			.kern-row
+				.kern-col
+					SettingsTextInput(
+						v-model="model.invoiceContactName"
+						label="Rechnungskontakt: Name"
+						:max="256"
+					)
+				.kern-col
+					SettingsTextInput(
+						v-model="model.invoiceContactPhone"
+						label="Rechnungskontakt: Telefon"
+						:max="256"
+					)
+				.kern-col
+					SettingsTextInput(
+						v-model="model.invoiceContactEmail"
+						label="Rechnungskontakt: E-Mail"
+						:max="256"
+					)
+			.kern-row
+				.kern-col
+					SettingsTextInput(
+						v-model="model.invoiceNumberPrefix"
+						label="Präfix der Rechnungsnummern"
+						hint="Rechnungsnummern lauten Präfix-Jahr-laufende Nummer, etwa RE-2026-0001."
+						:max="16"
 					)
 
 			h3.kern-title.kern-title--small Datenschutzerklärung

@@ -704,6 +704,13 @@ export const availablePermissions = [
 		scope: 'organizationItem',
 		assignable: true,
 	},
+	// Outgoing invoices are only ever issued by a process and never changed
+	// afterwards, so reading them is all there is to grant.
+	{
+		id: 'invoices.read',
+		scope: 'organizationItem',
+		assignable: true,
+	},
 	{
 		id: 'paymentOrders.create',
 		scope: 'organizationItem',

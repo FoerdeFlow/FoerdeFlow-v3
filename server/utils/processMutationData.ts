@@ -12,6 +12,7 @@ import type { MutationContext } from './processValidators'
 const processDerivedFields: Partial<Record<keyof typeof processSchemas, string[]>> = {
 	budgetPlanItems: [ 'budget', 'previous' ],
 	representationAllowances: [ 'organizationItem' ],
+	invoices: [ 'organizationItem' ],
 	travelPermits: [ 'budget', 'organizationItem', 'amount' ],
 	travelAdvances: [ 'organizationItem' ],
 	travelClaims: [ 'organizationItem', 'requestedAmount', 'amount', 'payoutAmount' ],

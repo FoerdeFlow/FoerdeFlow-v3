@@ -293,6 +293,41 @@ export const processValidators = {
 
 		return { ...data, organizationItem: context.initiatorOrganizationItem }
 	},
+	invoices: async (
+		tx: ReturnType<typeof useDatabase>,
+		data: z.infer<typeof processSchemas.invoices.create>,
+		context: MutationContext,
+	) => {
+		const organizationItem = context.initiatorOrganizationItem
+		if(context.initiatorType !== 'organizationItem' || !organizationItem) {
+			throw createError({
+				statusCode: 400,
+				statusMessage: 'Eine Rechnung kann nur von einer Organisationseinheit ' +
+					'gestellt werden',
+			})
+		}
+
+		const accounts = await readInvoicePayeeAccounts(tx, organizationItem)
+		if(!accounts.some((account) => account.id === data.bankAccount)) {
+			throw createError({
+				statusCode: 400,
+				statusMessage: 'Das Bankkonto gehört weder zur Organisationseinheit noch ' +
+					'zu einer übergeordneten',
+			})
+		}
+
+		const seller = await readInvoiceSeller(tx, '')
+		const violations = invoiceSellerViolations(seller, data.lines.map((line) => line.vatCategory))
+		if(violations.length > 0) {
+			throw createError({
+				statusCode: 400,
+				statusMessage: 'Die Angaben zum Rechnungssteller sind unvollständig',
+				data: { violations },
+			})
+		}
+
+		return { ...data, organizationItem }
+	},
 	travelPermits: async (
 		tx: ReturnType<typeof useDatabase>,
 		data: z.infer<typeof processSchemas.travelPermits.create>,

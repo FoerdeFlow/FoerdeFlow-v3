@@ -35,6 +35,11 @@ import type {
 	WorkflowStepTypeSelect,
 } from '#components'
 import type { DestructureArray } from '#shared/types'
+import type {
+	InvoiceElectronicAddressScheme,
+	InvoiceUnitCode,
+	InvoiceVatCategory,
+} from '#shared/utils/invoice'
 
 export type AttendanceStatus = InstanceType<typeof AttendanceStatusSelect>['$props']['modelValue']
 export type Budget = InstanceType<typeof BudgetSelect>['$props']['modelValue']
@@ -200,6 +205,57 @@ export interface PaymentOrderFormModel {
 	title: string
 	description: string | null
 	amount: number
+}
+
+export type InvoiceIssuer = InternalApi['/api/invoiceIssuer']['get']
+
+/**
+ * The account an invoice is to be paid to. The process view only knows name and
+ * IBAN, the form also the unit that holds the account.
+ */
+export type InvoicePayeeAccount = {
+	id: string
+	name: string
+	iban: string
+	organizationItem?: { id: string, code: string, name: string }
+} | null
+
+// A type instead of an interface, so that the lines fit the rows of KernTable.
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+export type InvoiceLineInput = {
+	id: string | symbol | null
+	ord: number
+	name: string
+	description: string | null
+	quantity: number
+	unitCode: InvoiceUnitCode
+	unitPrice: number
+	vatCategory: InvoiceVatCategory
+	vatRate: number | null
+}
+
+export interface InvoiceFormModel {
+	bankAccount: InvoicePayeeAccount
+	title: string
+	note: string | null
+	buyerReference: string
+	orderReference: string | null
+	buyerName: string
+	buyerStreet: string | null
+	buyerPostcode: string
+	buyerCity: string
+	buyerCountry: string
+	buyerElectronicAddressScheme: InvoiceElectronicAddressScheme
+	buyerElectronicAddress: string
+	buyerVatId: string | null
+	deliveryDate: Date | null
+	periodStartDate: Date | null
+	periodEndDate: Date | null
+	paymentTermDays: number
+	paymentTerms: string | null
+	vatExemptionReasonCode: string | null
+	vatExemptionReason: string | null
+	lines: InvoiceLineInput[]
 }
 
 export interface LongtermContractFormModel {
