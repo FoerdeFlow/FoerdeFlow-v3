@@ -6,14 +6,26 @@ import type { DestructureArray } from '#shared/types'
 export default defineEventHandler(async (event) => {
 	const query = await getValidatedQuery(event, async (data) => await z.object({
 		organizationItem: z.uuid(),
+		filter: z.enum([ 'active' ]).optional(),
 	}).parseAsync(data))
 
 	await checkPermission('memberships.read', { organizationItem: query.organizationItem })
 
 	const database = useDatabase()
+	const now = new Date()
 
 	const memberships = await database.query.memberships.findMany({
-		where: (memberships, { eq }) => eq(memberships.organizationItem, query.organizationItem),
+		// "active" follows the rule of `getEffectiveMembers`: a membership counts
+		// from its start up to, but not including, its end.
+		where: (memberships, { and, eq, gt, isNull, lte, or }) => and(
+			eq(memberships.organizationItem, query.organizationItem),
+			query.filter === 'active'
+				? and(
+					or(isNull(memberships.startDate), lte(memberships.startDate, now)),
+					or(isNull(memberships.endDate), gt(memberships.endDate, now)),
+				)
+				: undefined,
+		),
 		with: {
 			membershipType: true,
 			endReason: true,
