@@ -73,6 +73,7 @@ export default defineNuxtConfig({
 		},
 		externalURL: 'https://localhost:3000',
 		apiKey: '00000000000000000000000000000000',
+		apiKeyReadOnly: '11111111111111111111111111111111',
 		sessionSecret: '00000000000000000000000000000000',
 		oidcProvider: {
 			clientId: 'dev',

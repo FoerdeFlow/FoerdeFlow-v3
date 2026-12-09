@@ -4,7 +4,44 @@ export default defineEventHandler(async (event) => {
 	const runtimeConfig = useRuntimeConfig()
 	const session = await useSession(event, { password: runtimeConfig.sessionSecret })
 
-	if(getHeader(event, 'x-foerdeflow-api-key') === runtimeConfig.apiKey) {
+	const apiKey = getHeader(event, 'x-foerdeflow-api-key')
+
+	if(runtimeConfig.apiKeyReadOnly && apiKey === runtimeConfig.apiKeyReadOnly) {
+		/*
+		 * Der Lese-Key sieht dieselben Daten wie der Administrator-Key, denn
+		 * manche Lesezugriffe (etwa auf Prozesse) kennen keine Leseberechtigung,
+		 * sondern nur die Beteiligung oder die Administratorrolle. Schreiben
+		 * verhindert allein die Beschränkung auf lesende HTTP-Methoden, die
+		 * deshalb vor jedem Endpunkt greift.
+		 */
+		if(![ 'GET', 'HEAD' ].includes(event.method)) {
+			throw createError({
+				statusCode: 403,
+				statusMessage: 'Forbidden',
+				data: 'The API key only grants read access',
+			})
+		}
+
+		event.context.user = {
+			roles: [
+				{
+					id: 'api-key-read-only',
+					code: 'API_READ_ONLY',
+					name: 'Read-only access via API key',
+					isAdmin: true,
+				},
+			],
+			permissions: availablePermissions
+				.filter((permission) => permission.id.endsWith('.read'))
+				.map((permission) => ({
+					permission: permission.id,
+					organizationItem: false,
+				})),
+		} satisfies EventContext['user']
+		return
+	}
+
+	if(apiKey === runtimeConfig.apiKey) {
 		event.context.user = {
 			roles: [
 				{
@@ -20,7 +57,7 @@ export default defineEventHandler(async (event) => {
 			})),
 		} satisfies EventContext['user']
 		return
-	} else if(getHeader(event, 'x-foerdeflow-api-key')) {
+	} else if(apiKey) {
 		throw createError({
 			statusCode: 401,
 			statusMessage: 'Unauthorized',
