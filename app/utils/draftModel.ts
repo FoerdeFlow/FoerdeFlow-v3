@@ -88,10 +88,11 @@ function reviveDraftValue(field: string, value: unknown): unknown {
 	if(Array.isArray(revived)) {
 		return revived.map((entry) => reviveDraftItem(entry))
 	}
-	if(revived === null || typeof revived !== 'object') {
-		return revived
-	}
-	return reviveDraftObject(revived)
+	// Any other object is a record picked from the API, such as a budget plan
+	// item with its plan. It held its dates as strings when it was picked, so it
+	// is kept as stored. Reviving them would turn a `startDate` of the plan into
+	// a `Date`, which no longer compares with the strings of a fresh pick.
+	return revived
 }
 
 /**
