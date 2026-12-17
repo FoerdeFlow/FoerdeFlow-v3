@@ -77,6 +77,24 @@ export default defineEventHandler(async (event) => {
 			processMutation.data as Parameters<typeof encodeProcessData<typeof table>>[2],
 		)
 
+		// The process data leaves out the bank details of a member, since everyone
+		// taking part in the process may read it. The document to sign needs them,
+		// so they are read as they stand now for those who may see them.
+		if(
+			table === 'paymentOrders' &&
+			'recipientPerson' in data &&
+			data.recipientPerson &&
+			hasPermission('personBankDetails.read')
+		) {
+			const person = await tx.query.persons.findFirst({
+				where: eq(persons.id, data.recipientPerson.id),
+				columns: {
+					iban: true,
+				},
+			})
+			Object.assign(data.recipientPerson, { iban: person?.iban ?? null })
+		}
+
 		return await pdfEncodeProcessMutation(table, data, {
 			signature: {
 				name: processSignature.signature.name,
