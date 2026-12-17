@@ -42,10 +42,13 @@ export interface MinutesDocument {
 const maxHeadingLevel = 3
 
 /** The height of the logo in the upper right corner, in centimetres. */
-const logoHeight = 2.5
+const logoHeight = 2.2
 
 const paragraph = (style: string, content = '') =>
 	`<text:p text:style-name="${style}">${content}</text:p>`
+
+const span = (style: string, content: string) =>
+	`<text:span text:style-name="${style}">${content}</text:span>`
 
 /**
  * Reads the size of a PNG image from its header.
@@ -90,58 +93,123 @@ function flattenAgenda(
 
 const bookmarkName = (item: OpenslidesAgendaItem) => `__RefHeading___Toc_${item.id}`
 
+/** A table, with the widths of its columns in centimetres adding up to the text width. */
+interface TableDefinition {
+	name: string
+	widths: number[]
+}
+
+/** A cell of a table: its text, optionally with a note in smaller type below it. */
+type TableCell = string | {
+	text: string
+	note?: string | null
+	/** The automatic text style the text is set in, e.g. the colour of a status */
+	textStyle?: string | null
+}
+
 /** The style name of a table column, `A` for the first one. */
 const columnName = (table: string, index: number) => `${table}.${String.fromCharCode(65 + index)}`
 
-/** The widths of the columns of the tables, in centimetres; each adds up to the 17 cm of the page. */
-const infoColumns = [ 4.5, 12.5 ]
-const attendanceColumns = [ 12, 5 ]
-
-/** A cell of a table: its text, optionally with a note in smaller type below it. */
-type TableCell = string | { text: string, note: string | null }
+const titleBlockTable: TableDefinition = { name: 'TitleBlock', widths: [ 12.5, 4.5 ] }
+const infoTable: TableDefinition = { name: 'Info', widths: [ 2.2, 6, 3.2, 5.6 ] }
+const attendanceWidths = [ 12, 5 ]
 
 /**
- * Builds a table, e.g. of labels and their values.
+ * Builds a table.
  *
- * @param name - The name of the table, used for its automatic styles
- * @param columns - The number of columns
+ * @param definition - The name and the column widths of the table
  * @param header - The header row, if the table has one
  * @param rows - The rows of the table
+ * @param cellStyles - The cell style of each column, `BodyCell` if not given
  * @returns The XML of the table
  */
-function table(name: string, columns: number, header: string[] | null, rows: TableCell[][]) {
-	const row = (cells: TableCell[], cellStyle: string, paragraphStyle: string) =>
+function table(
+	definition: TableDefinition,
+	header: string[] | null,
+	rows: TableCell[][],
+	cellStyles: string[] = [],
+) {
+	const row = (cells: TableCell[], heading: boolean) =>
 		'<table:table-row>' +
-		cells.map((cell) => {
-			const { text, note } = typeof cell === 'string' ? { text: cell, note: null } : cell
+		cells.map((cell, index) => {
+			const { text, note = null, textStyle = null } = typeof cell === 'string' ? { text: cell } : cell
+			const cellStyle = heading ? 'HeaderCell' : cellStyles[index] ?? 'BodyCell'
+			const paragraphStyle = heading
+				? 'Table_20_Heading'
+				: cellStyle === 'LabelCell' ? 'Table_20_Label' : 'Table_20_Contents'
 			return `<table:table-cell table:style-name="${cellStyle}" office:value-type="string">` +
-				paragraph(paragraphStyle, escapeXml(text)) +
+				paragraph(
+					paragraphStyle,
+					textStyle ? span(textStyle, escapeXml(text)) : escapeXml(text),
+				) +
 				(note ? paragraph('Table_20_Note', escapeXml(note)) : '') +
 				'</table:table-cell>'
 		}).join('') +
 		'</table:table-row>'
 
-	return `<table:table table:name="${name}" table:style-name="${name}">` +
-		Array.from({ length: columns }, (_, index) =>
-			`<table:table-column table:style-name="${columnName(name, index)}"/>`,
+	return `<table:table table:name="${definition.name}" table:style-name="${definition.name}">` +
+		definition.widths.map((_, index) =>
+			`<table:table-column table:style-name="${columnName(definition.name, index)}"/>`,
 		).join('') +
-		(header
-			? '<table:table-header-rows>' +
-				row(header, 'HeaderCell', 'Table_20_Heading') +
-				'</table:table-header-rows>'
-			: '') +
-		rows.map((cells) => row(cells, 'BodyCell', 'Table_20_Contents')).join('') +
+		(header ? `<table:table-header-rows>${row(header, true)}</table:table-header-rows>` : '') +
+		rows.map((cells) => row(cells, false)).join('') +
 		'</table:table>'
+}
+
+/**
+ * Builds the automatic styles of a table and its columns.
+ *
+ * @param definition - The name and the column widths of the table
+ * @param extra - Further attributes of the table style, e.g. the master page
+ * @returns The XML of the styles
+ */
+function tableStyles(definition: TableDefinition, extra = '') {
+	return `<style:style style:name="${definition.name}" style:family="table"${extra}>` +
+		`<style:table-properties style:width="${minutesTextWidth}cm" table:align="left" ` +
+		'fo:margin-bottom="0.2cm"/>' +
+		'</style:style>' +
+		definition.widths.map((width, index) =>
+			`<style:style style:name="${columnName(definition.name, index)}" style:family="table-column">` +
+			`<style:table-column-properties style:column-width="${width}cm"/>` +
+			'</style:style>',
+		).join('')
+}
+
+/**
+ * Builds the automatic styles of a table cell.
+ *
+ * @param name - The name of the style
+ * @param properties - The cell properties as XML attributes
+ * @returns The XML of the style
+ */
+function cellStyle(name: string, properties: string) {
+	return `<style:style style:name="${name}" style:family="table-cell">` +
+		`<style:table-cell-properties ${properties}/>` +
+		'</style:style>'
+}
+
+/**
+ * Builds the automatic styles of a text span.
+ *
+ * @param name - The name of the style
+ * @param properties - The text properties as XML attributes
+ * @returns The XML of the style
+ */
+function textStyle(name: string, properties: string) {
+	return `<style:style style:name="${name}" style:family="text">` +
+		`<style:text-properties ${properties}/>` +
+		'</style:style>'
 }
 
 /**
  * Builds the attendance list: one table per group of participants, then the
  * guests. A person who belongs to several groups is only listed in the first.
  * Below the name of every member stand the comments of their memberships in
- * smaller type, e.g. their role. Members without a recorded status get an empty cell to fill in.
+ * smaller type, e.g. their role. Members without a recorded status get an
+ * empty cell to fill in.
  *
  * @param document - The minutes
- * @returns The XML of the attendance list
+ * @returns The XML of the attendance list and the tables it uses
  */
 function attendanceList(document: MinutesDocument) {
 	const listed = new Set<string>()
@@ -160,28 +228,35 @@ function attendanceList(document: MinutesDocument) {
 	const statusRows = (participants: MinutesParticipant[]) => participants
 		.map((participant) => [
 			{ text: participant.name, note: participant.comment },
-			participant.status ? attendanceStatusLabels[participant.status] : '',
+			participant.status
+				? {
+					text: attendanceStatusLabels[participant.status],
+					textStyle: `Status_${participant.status}`,
+				}
+				: '',
 		])
+	const groupHeading = (name: string, count: number | null) =>
+		paragraph('Minutes_20_Group', escapeXml(name) + (count ? span('GroupCount', ` · ${count}`) : ''))
 
-	return paragraph('Minutes_20_Section', 'Anwesenheitsliste') +
-		groups.map((group, index) =>
-			paragraph('Minutes_20_Group', escapeXml(group.name)) +
+	const groupTables = groups.map((_, index) => ({ name: `Attendance${index + 1}`, widths: attendanceWidths }))
+	const guestTable = { name: 'AttendanceGuests', widths: attendanceWidths }
+
+	return {
+		tables: [ ...groupTables, guestTable ],
+		xml: paragraph('Minutes_20_Section', 'Anwesenheitsliste') +
+			groups.map((group, index) =>
+				groupHeading(group.name, group.participants.length) +
+				table(groupTables[index] ?? guestTable, header, statusRows(group.participants)),
+			).join('') +
+			groupHeading('Gäste', document.guests.length || null) +
 			table(
-				`Attendance${index + 1}`,
-				attendanceColumns.length,
+				guestTable,
 				header,
-				statusRows(group.participants),
+				document.guests.length
+					? statusRows(document.guests)
+					: Array.from({ length: 3 }, () => [ '', '' ]),
 			),
-		).join('') +
-		paragraph('Minutes_20_Group', 'Gäste') +
-		table(
-			'AttendanceGuests',
-			attendanceColumns.length,
-			header,
-			document.guests.length
-				? statusRows(document.guests)
-				: Array.from({ length: 3 }, () => attendanceColumns.map(() => '')),
-		)
+	}
 }
 
 /**
@@ -249,117 +324,44 @@ function agendaHeadings(agenda: { item: OpenslidesAgendaItem, depth: number }[])
 	).join('')
 }
 
-const styles = '<?xml version="1.0" encoding="UTF-8"?>' +
-	`<office:document-styles ${odtNamespaces} office:version="1.3">` +
-	'<office:font-face-decls>' +
-	'<style:font-face style:name="Open Sans" svg:font-family="\'Open Sans\'" style:font-family-generic="swiss"/>' +
-	'</office:font-face-decls>' +
-	'<office:styles>' +
-	'<style:default-style style:family="paragraph">' +
-	'<style:paragraph-properties fo:hyphenation-ladder-count="no-limit" style:writing-mode="lr-tb"/>' +
-	'<style:text-properties style:font-name="Open Sans" fo:font-size="11pt" fo:language="de" fo:country="DE" ' +
-	'fo:hyphenate="false"/>' +
-	'</style:default-style>' +
-	'<style:default-style style:family="table-cell">' +
-	'<style:table-cell-properties fo:padding="0.1cm"/>' +
-	'</style:default-style>' +
-	'<style:style style:name="Standard" style:family="paragraph" style:class="text"/>' +
-	'<style:style style:name="Text_20_body" style:display-name="Text body" style:family="paragraph" ' +
-	'style:parent-style-name="Standard" style:class="text">' +
-	'<style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.25cm" fo:line-height="115%"/>' +
-	'</style:style>' +
-	'<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Standard" ' +
-	'style:next-style-name="Subtitle" style:class="chapter">' +
-	'<style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.2cm"/>' +
-	'<style:text-properties fo:font-size="26pt" fo:font-weight="bold"/>' +
-	'</style:style>' +
-	'<style:style style:name="Subtitle" style:family="paragraph" style:parent-style-name="Standard" ' +
-	'style:next-style-name="Text_20_body" style:class="chapter">' +
-	'<style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.6cm"/>' +
-	'<style:text-properties fo:font-size="16pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard" ' +
-	'style:next-style-name="Text_20_body" style:class="text">' +
-	'<style:paragraph-properties fo:margin-top="0.5cm" fo:margin-bottom="0.2cm" fo:keep-with-next="always"/>' +
-	'<style:text-properties fo:font-weight="bold"/>' +
-	'</style:style>' +
-	'<style:style style:name="Heading_20_1" style:display-name="Heading 1" style:family="paragraph" ' +
-	'style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="1" ' +
-	'style:class="text">' +
-	'<style:text-properties fo:font-size="16pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Heading_20_2" style:display-name="Heading 2" style:family="paragraph" ' +
-	'style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="2" ' +
-	'style:class="text">' +
-	'<style:text-properties fo:font-size="13pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Heading_20_3" style:display-name="Heading 3" style:family="paragraph" ' +
-	'style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:default-outline-level="3" ' +
-	'style:class="text">' +
-	'<style:text-properties fo:font-size="12pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Minutes_20_Section" style:display-name="Protokollabschnitt" ' +
-	'style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Text_20_body" ' +
-	'style:class="text">' +
-	'<style:paragraph-properties fo:margin-top="0.8cm"/>' +
-	'<style:text-properties fo:font-size="18pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Minutes_20_Group" style:display-name="Protokollgruppe" style:family="paragraph" ' +
-	'style:parent-style-name="Heading" style:next-style-name="Text_20_body" style:class="text">' +
-	'<style:paragraph-properties fo:margin-top="0.4cm"/>' +
-	'<style:text-properties fo:font-size="12pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Contents_20_Heading" style:display-name="Contents Heading" ' +
-	'style:family="paragraph" style:parent-style-name="Minutes_20_Section" style:class="index"/>' +
-	Array.from({ length: maxHeadingLevel }, (_, index) =>
-		`<style:style style:name="Contents_20_${index + 1}" style:display-name="Contents ${index + 1}" ` +
-		'style:family="paragraph" style:parent-style-name="Standard" style:class="index">' +
-		`<style:paragraph-properties fo:margin-left="${index * 0.5}cm" fo:margin-bottom="0.15cm">` +
-		'<style:tab-stops>' +
-		'<style:tab-stop style:position="17cm" style:type="right" style:leader-style="dotted" ' +
-		'style:leader-text="."/>' +
-		'</style:tab-stops>' +
-		'</style:paragraph-properties>' +
-		'</style:style>',
-	).join('') +
-	'<style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" ' +
-	'style:parent-style-name="Standard" style:class="extra"/>' +
-	'<style:style style:name="Table_20_Heading" style:display-name="Table Heading" style:family="paragraph" ' +
-	'style:parent-style-name="Table_20_Contents" style:class="extra">' +
-	'<style:text-properties fo:font-weight="bold"/>' +
-	'</style:style>' +
-	'<style:style style:name="Table_20_Note" style:display-name="Table Note" style:family="paragraph" ' +
-	'style:parent-style-name="Table_20_Contents" style:class="extra">' +
-	'<style:paragraph-properties fo:margin-top="0.05cm"/>' +
-	'<style:text-properties fo:font-size="8.5pt" fo:color="#555555"/>' +
-	'</style:style>' +
-	'<style:style style:name="Footer" style:family="paragraph" style:parent-style-name="Standard" ' +
-	'style:class="extra">' +
-	'<style:paragraph-properties fo:text-align="center"/>' +
-	'<style:text-properties fo:font-size="9pt"/>' +
-	'</style:style>' +
-	'<style:style style:name="Strong_20_Emphasis" style:display-name="Strong Emphasis" style:family="text">' +
-	'<style:text-properties fo:font-weight="bold"/>' +
-	'</style:style>' +
-	'<style:style style:name="Index_20_Link" style:display-name="Index Link" style:family="text"/>' +
-	'</office:styles>' +
-	'<office:automatic-styles>' +
-	'<style:page-layout style:name="PageLayout">' +
-	'<style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" ' +
-	'style:print-orientation="portrait" fo:margin-top="2cm" fo:margin-bottom="1.5cm" fo:margin-left="2cm" ' +
-	'fo:margin-right="2cm"/>' +
-	'<style:footer-style><style:header-footer-properties fo:min-height="0.5cm" fo:margin-top="0.4cm"/>' +
-	'</style:footer-style>' +
-	'</style:page-layout>' +
-	'</office:automatic-styles>' +
-	'<office:master-styles>' +
-	'<style:master-page style:name="Standard" style:page-layout-name="PageLayout">' +
-	'<style:footer>' +
-	paragraph('Footer', '<text:page-number text:select-page="current">1</text:page-number>') +
-	'</style:footer>' +
-	'</style:master-page>' +
-	'</office:master-styles>' +
-	'</office:document-styles>'
+/**
+ * Builds the title block: the kind of document, the session and the
+ * organization item on the left, the logo on the right, set off from the rest
+ * by a line in the accent colour.
+ *
+ * @param document - The minutes
+ * @param sessionTitle - The title of the session, e.g. `StuPa-Sitzung 2627-05`
+ * @returns The XML of the title block
+ */
+function titleBlock(document: MinutesDocument, sessionTitle: string) {
+	const logo = document.logo
+		? (() => {
+			const size = pngSize(document.logo)
+			const width = size.width / size.height * logoHeight
+			return '<draw:frame draw:style-name="LogoFrame" draw:name="Logo" text:anchor-type="as-char" ' +
+				`svg:width="${width.toFixed(3)}cm" svg:height="${logoHeight}cm" draw:z-index="0">` +
+				'<draw:image xlink:href="Pictures/logo.png" xlink:type="simple" xlink:show="embed" ' +
+				'xlink:actuate="onLoad"/>' +
+				'</draw:frame>'
+		})()
+		: ''
+
+	return `<table:table table:name="${titleBlockTable.name}" table:style-name="${titleBlockTable.name}">` +
+		titleBlockTable.widths.map((_, index) =>
+			`<table:table-column table:style-name="${columnName(titleBlockTable.name, index)}"/>`,
+		).join('') +
+		'<table:table-row>' +
+		'<table:table-cell table:style-name="TitleCell" office:value-type="string">' +
+		paragraph('Minutes_20_Preline', 'Protokoll') +
+		paragraph('Title', escapeXml(sessionTitle)) +
+		paragraph('Subtitle', escapeXml(document.organizationItem.name)) +
+		'</table:table-cell>' +
+		'<table:table-cell table:style-name="TitleCell" office:value-type="string">' +
+		paragraph('LogoParagraph', logo) +
+		'</table:table-cell>' +
+		'</table:table-row>' +
+		'</table:table>'
+}
 
 /**
  * Builds the draft of the minutes of a session as an ODT file: the date and
@@ -370,25 +372,16 @@ const styles = '<?xml version="1.0" encoding="UTF-8"?>' +
  * @returns The content of the ODT file
  */
 export function createMinutesOdt(document: MinutesDocument): Buffer {
+	const c = minutesColors
 	const sessionTitle = `${document.organizationItem.code}-Sitzung ${document.qualifiedNumber}`
+	const date = document.startDate ?? document.plannedDate
 	const agenda = flattenAgenda(document.agenda)
-
-	const logo = document.logo
-		? (() => {
-			const size = pngSize(document.logo)
-			const width = size.width / size.height * logoHeight
-			return paragraph(
-				'LogoParagraph',
-				'<draw:frame draw:style-name="LogoFrame" draw:name="Logo" text:anchor-type="as-char" ' +
-				`svg:width="${width.toFixed(3)}cm" svg:height="${logoHeight}cm" draw:z-index="0">` +
-				'<draw:image xlink:href="Pictures/logo.png" xlink:type="simple" xlink:show="embed" ' +
-				'xlink:actuate="onLoad"/>' +
-				'</draw:frame>',
-			)
-		})()
-		: ''
+	const attendance = attendanceList(document)
 
 	const location = [ document.location, document.onlineLocation ].filter(Boolean).join(' / ')
+	const cellPadding = 'fo:padding-top="0.12cm" fo:padding-bottom="0.12cm" fo:padding-left="0.2cm" ' +
+		'fo:padding-right="0.2cm"'
+	const noBorders = 'fo:border-top="none" fo:border-left="none" fo:border-right="none"'
 
 	const content = '<?xml version="1.0" encoding="UTF-8"?>' +
 		`<office:document-content ${odtNamespaces} office:version="1.3">` +
@@ -402,43 +395,34 @@ export function createMinutesOdt(document: MinutesDocument): Buffer {
 		'<style:style style:name="TocSection" style:family="section">' +
 		'<style:section-properties style:editable="false"/>' +
 		'</style:style>' +
-		'<style:style style:name="HeaderCell" style:family="table-cell">' +
-		'<style:table-cell-properties fo:padding="0.1cm" fo:border-bottom="1pt solid #000000" ' +
-		'fo:border-top="none" fo:border-left="none" fo:border-right="none"/>' +
-		'</style:style>' +
-		'<style:style style:name="BodyCell" style:family="table-cell">' +
-		'<style:table-cell-properties fo:padding="0.1cm" fo:border-bottom="0.5pt solid #b0b0b0" ' +
-		'fo:border-top="none" fo:border-left="none" fo:border-right="none"/>' +
-		'</style:style>' +
-		[
-			{ name: 'Info', widths: infoColumns },
-			...[ ...document.groups.map((_, index) => `Attendance${index + 1}`), 'AttendanceGuests' ]
-				.map((name) => ({ name, widths: attendanceColumns })),
-		].map(({ name, widths }) =>
-			`<style:style style:name="${name}" style:family="table">` +
-			'<style:table-properties style:width="17cm" table:align="left" fo:margin-bottom="0.3cm"/>' +
-			'</style:style>' +
-			widths.map((width, index) =>
-				`<style:style style:name="${columnName(name, index)}" style:family="table-column">` +
-				`<style:table-column-properties style:column-width="${width}cm"/>` +
-				'</style:style>',
-			).join(''),
+		// The title block starts the document on the first page, which has no
+		// running header of its own.
+		tableStyles(titleBlockTable, ' style:master-page-name="First_20_Page"') +
+		tableStyles(infoTable) +
+		attendance.tables.map((definition) => tableStyles(definition)).join('') +
+		cellStyle('TitleCell', 'style:vertical-align="bottom" fo:padding-top="0cm" fo:padding-left="0cm" ' +
+			'fo:padding-right="0cm" fo:padding-bottom="0.35cm" ' +
+			`fo:border-bottom="1.5pt solid ${c.accent}" ${noBorders}`) +
+		cellStyle('HeaderCell', `${cellPadding} fo:background-color="${c.accentSoft}" fo:border="none"`) +
+		cellStyle('BodyCell', `${cellPadding} style:vertical-align="top" ` +
+			`fo:border-bottom="0.5pt solid ${c.rule}" ${noBorders}`) +
+		cellStyle('LabelCell', `${cellPadding} style:vertical-align="top" ` +
+			`fo:background-color="${c.labelFill}" fo:border-bottom="0.5pt solid ${c.rule}" ${noBorders}`) +
+		textStyle('GroupCount', `fo:color="${c.muted}" fo:font-weight="normal"`) +
+		(Object.keys(attendanceStatusLabels) as AttendanceStatus[]).map((status) =>
+			textStyle(`Status_${status}`, `fo:color="${c[status]}" fo:font-weight="bold"`),
 		).join('') +
 		'</office:automatic-styles>' +
 		'<office:body>' +
 		'<office:text>' +
-		logo +
-		paragraph('Title', 'Protokoll') +
-		paragraph('Subtitle', escapeXml(`${document.organizationItem.name} – ${sessionTitle}`)) +
-		table('Info', infoColumns.length, null, [
-			[ 'Datum', formatDate(document.startDate ?? document.plannedDate) ],
-			[ 'Beginn', formatTime(document.startDate ?? document.plannedDate) ],
-			[ 'Ende', formatTime(document.endDate) ],
-			[ 'Ort', location ],
-			[ 'Sitzungsleitung', '' ],
-			[ 'Protokoll', '' ],
-		]) +
-		attendanceList(document) +
+		titleBlock(document, sessionTitle) +
+		paragraph('Standard') +
+		table(infoTable, null, [
+			[ 'Datum', formatDate(date), 'Ort', location ],
+			[ 'Beginn', formatTime(date), 'Sitzungsleitung', '' ],
+			[ 'Ende', formatTime(document.endDate), 'Protokoll', '' ],
+		], [ 'LabelCell', 'BodyCell', 'LabelCell', 'BodyCell' ]) +
+		attendance.xml +
 		tableOfContents(agenda) +
 		agendaHeadings(agenda) +
 		'</office:text>' +
@@ -448,7 +432,10 @@ export function createMinutesOdt(document: MinutesDocument): Buffer {
 	return createOdtPackage({
 		title: `Protokoll ${sessionTitle}`,
 		content,
-		styles,
+		styles: createMinutesOdtStyles({
+			left: `${sessionTitle} · Protokoll`,
+			right: formatDate(date, 'compact'),
+		}),
 		pictures: document.logo
 			? { 'logo.png': { data: document.logo, mediaType: 'image/png' } }
 			: {},
