@@ -10,6 +10,8 @@ const props = defineProps<{
 		description?: string
 		link: NuxtLinkProps['to']
 		linkTarget?: '_blank'
+		/** Whether the link leaves the app, e.g. to download a file from the API */
+		external?: boolean
 		permission?: string
 	}[]
 	scope?: Scope
@@ -41,6 +43,7 @@ ul.kern-card-nav(v-if="visibleItems.length > 0")
 							NuxtLink.kern-link--stretched(
 								:to="item.link"
 								:target="item.linkTarget"
+								:external="item.external"
 							)
 								| {{ item.title }}
 								template(v-if="item.linkTarget === '_blank'")

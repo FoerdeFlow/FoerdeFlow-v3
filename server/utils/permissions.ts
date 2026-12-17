@@ -280,6 +280,11 @@ export const availablePermissions = [
 		assignable: true,
 	},
 	{
+		id: 'minutes.create',
+		scope: 'organizationItem',
+		assignable: true,
+	},
+	{
 		id: 'attendances.read',
 		scope: 'organizationItem',
 		assignable: true,

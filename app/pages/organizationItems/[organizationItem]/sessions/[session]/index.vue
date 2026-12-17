@@ -28,6 +28,15 @@ const subPages = computed<KernCardNavItems>(() => [
 		},
 		permission: 'attendances.read',
 	},
+	{
+		title: 'Protokollentwurf (ODT)',
+		description: 'Der Protokollentwurf enthält Datum und Uhrzeit, die Anwesenheitsliste, ' +
+			'die Tagesordnung aus OpenSlides als Inhaltsverzeichnis und eine Überschrift für jeden ' +
+			'Tagesordnungspunkt.',
+		link: `/api/sessions/${route.params.session}/minutes/odt`,
+		external: true,
+		permission: 'minutes.create',
+	},
 	...(minutesStatus.value === 'success'
 		? [ {
 			title: 'Protokoll (PDF)',
