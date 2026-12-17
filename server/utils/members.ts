@@ -2,7 +2,18 @@ import { and, eq, gt, inArray, isNull, lte, or } from 'drizzle-orm'
 
 import type { DestructureArray } from '#shared/types'
 
-export async function getEffectiveMembers(
+/**
+ * Resolves the people who are members of organization items, following
+ * memberships of organization items down to their own members. Every person
+ * carries the comments of the memberships along that way, outermost first,
+ * e.g. the role a person holds.
+ *
+ * @param organizationItems - The organization items whose members are resolved
+ * @param membershipTypes - The membership types to consider, `null` for all
+ * @param effectiveDate - The day the memberships must be active on
+ * @returns The members with the comments of their memberships
+ */
+export async function getEffectiveMembersWithComments(
 	organizationItems: string[],
 	membershipTypes: string[] | null,
 	effectiveDate: Date = new Date(),
@@ -25,6 +36,7 @@ export async function getEffectiveMembers(
 		columns: {
 			memberType: true,
 			memberOrganizationItem: true,
+			comment: true,
 		},
 		with: {
 			memberPerson: {
@@ -44,28 +56,42 @@ export async function getEffectiveMembers(
 		},
 	})
 
-	const result: (
-		NonNullable<DestructureArray<typeof members>['memberPerson']> & {
+	const result: {
+		person: NonNullable<DestructureArray<typeof members>['memberPerson']> & {
 			displayName: string
 		}
-	)[] = []
+		comments: string[]
+	}[] = []
 	for(const entry of members) {
+		const comments = entry.comment?.trim() ? [ entry.comment.trim() ] : []
 		switch(entry.memberType) {
 			case 'person':
 				if(!entry.memberPerson) break
-				result.push(withDisplayName(entry.memberPerson))
+				result.push({ person: withDisplayName(entry.memberPerson), comments })
 				break
 			case 'organizationItem':
 				if(!entry.memberOrganizationItem) break
-				result.push(...await getEffectiveMembers(
+				result.push(...(await getEffectiveMembersWithComments(
 					[ entry.memberOrganizationItem ],
 					null,
 					effectiveDate,
-				))
+				)).map((member) => ({
+					person: member.person,
+					comments: [ ...comments, ...member.comments ],
+				})))
 				break
 		}
 	}
 	return result
+}
+
+export async function getEffectiveMembers(
+	organizationItems: string[],
+	membershipTypes: string[] | null,
+	effectiveDate: Date = new Date(),
+) {
+	return (await getEffectiveMembersWithComments(organizationItems, membershipTypes, effectiveDate))
+		.map((member) => member.person)
 }
 
 export async function getEffectiveMemberships(member: {

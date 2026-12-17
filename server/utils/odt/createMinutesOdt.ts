@@ -11,6 +11,8 @@ const attendanceStatusLabels: Record<AttendanceStatus, string> = {
 
 interface MinutesParticipant {
 	name: string
+	/** The comments of the memberships, e.g. the role the person holds */
+	comment: string | null
 	status: AttendanceStatus | null
 }
 
@@ -88,27 +90,41 @@ function flattenAgenda(
 
 const bookmarkName = (item: OpenslidesAgendaItem) => `__RefHeading___Toc_${item.id}`
 
+/** The style name of a table column, `A` for the first one. */
+const columnName = (table: string, index: number) => `${table}.${String.fromCharCode(65 + index)}`
+
+/** The widths of the columns of the tables, in centimetres; each adds up to the 17 cm of the page. */
+const infoColumns = [ 4.5, 12.5 ]
+const attendanceColumns = [ 12, 5 ]
+
+/** A cell of a table: its text, optionally with a note in smaller type below it. */
+type TableCell = string | { text: string, note: string | null }
+
 /**
- * Builds a table of two columns, e.g. a label and its value.
+ * Builds a table, e.g. of labels and their values.
  *
  * @param name - The name of the table, used for its automatic styles
+ * @param columns - The number of columns
  * @param header - The header row, if the table has one
  * @param rows - The rows of the table
  * @returns The XML of the table
  */
-function table(name: string, header: [ string, string ] | null, rows: [ string, string ][]) {
-	const row = (cells: [ string, string ], cellStyle: string, paragraphStyle: string) =>
+function table(name: string, columns: number, header: string[] | null, rows: TableCell[][]) {
+	const row = (cells: TableCell[], cellStyle: string, paragraphStyle: string) =>
 		'<table:table-row>' +
-		cells.map((cell) =>
-			`<table:table-cell table:style-name="${cellStyle}" office:value-type="string">` +
-			paragraph(paragraphStyle, escapeXml(cell)) +
-			'</table:table-cell>',
-		).join('') +
+		cells.map((cell) => {
+			const { text, note } = typeof cell === 'string' ? { text: cell, note: null } : cell
+			return `<table:table-cell table:style-name="${cellStyle}" office:value-type="string">` +
+				paragraph(paragraphStyle, escapeXml(text)) +
+				(note ? paragraph('Table_20_Note', escapeXml(note)) : '') +
+				'</table:table-cell>'
+		}).join('') +
 		'</table:table-row>'
 
 	return `<table:table table:name="${name}" table:style-name="${name}">` +
-		`<table:table-column table:style-name="${name}.A"/>` +
-		`<table:table-column table:style-name="${name}.B"/>` +
+		Array.from({ length: columns }, (_, index) =>
+			`<table:table-column table:style-name="${columnName(name, index)}"/>`,
+		).join('') +
 		(header
 			? '<table:table-header-rows>' +
 				row(header, 'HeaderCell', 'Table_20_Heading') +
@@ -121,7 +137,8 @@ function table(name: string, header: [ string, string ] | null, rows: [ string, 
 /**
  * Builds the attendance list: one table per group of participants, then the
  * guests. A person who belongs to several groups is only listed in the first.
- * Members without a recorded status get an empty cell to fill in.
+ * Below the name of every member stand the comments of their memberships in
+ * smaller type, e.g. their role. Members without a recorded status get an empty cell to fill in.
  *
  * @param document - The minutes
  * @returns The XML of the attendance list
@@ -139,24 +156,31 @@ function attendanceList(document: MinutesDocument) {
 		}))
 		.filter((group) => group.participants.length)
 
+	const header = [ 'Name', 'Status' ]
 	const statusRows = (participants: MinutesParticipant[]) => participants
-		.map((participant): [ string, string ] => [
-			participant.name,
+		.map((participant) => [
+			{ text: participant.name, note: participant.comment },
 			participant.status ? attendanceStatusLabels[participant.status] : '',
 		])
 
 	return paragraph('Minutes_20_Section', 'Anwesenheitsliste') +
 		groups.map((group, index) =>
 			paragraph('Minutes_20_Group', escapeXml(group.name)) +
-			table(`Attendance${index + 1}`, [ 'Name', 'Status' ], statusRows(group.participants)),
+			table(
+				`Attendance${index + 1}`,
+				attendanceColumns.length,
+				header,
+				statusRows(group.participants),
+			),
 		).join('') +
 		paragraph('Minutes_20_Group', 'Gäste') +
 		table(
 			'AttendanceGuests',
-			[ 'Name', 'Status' ],
+			attendanceColumns.length,
+			header,
 			document.guests.length
 				? statusRows(document.guests)
-				: [ [ '', '' ], [ '', '' ], [ '', '' ] ],
+				: Array.from({ length: 3 }, () => attendanceColumns.map(() => '')),
 		)
 }
 
@@ -304,6 +328,11 @@ const styles = '<?xml version="1.0" encoding="UTF-8"?>' +
 	'style:parent-style-name="Table_20_Contents" style:class="extra">' +
 	'<style:text-properties fo:font-weight="bold"/>' +
 	'</style:style>' +
+	'<style:style style:name="Table_20_Note" style:display-name="Table Note" style:family="paragraph" ' +
+	'style:parent-style-name="Table_20_Contents" style:class="extra">' +
+	'<style:paragraph-properties fo:margin-top="0.05cm"/>' +
+	'<style:text-properties fo:font-size="8.5pt" fo:color="#555555"/>' +
+	'</style:style>' +
 	'<style:style style:name="Footer" style:family="paragraph" style:parent-style-name="Standard" ' +
 	'style:class="extra">' +
 	'<style:paragraph-properties fo:text-align="center"/>' +
@@ -382,19 +411,18 @@ export function createMinutesOdt(document: MinutesDocument): Buffer {
 		'fo:border-top="none" fo:border-left="none" fo:border-right="none"/>' +
 		'</style:style>' +
 		[
-			[ 'Info', 4.5, 12.5 ],
+			{ name: 'Info', widths: infoColumns },
 			...[ ...document.groups.map((_, index) => `Attendance${index + 1}`), 'AttendanceGuests' ]
-				.map((name) => [ name, 12, 5 ] as const),
-		].map(([ name, widthA, widthB ]) =>
+				.map((name) => ({ name, widths: attendanceColumns })),
+		].map(({ name, widths }) =>
 			`<style:style style:name="${name}" style:family="table">` +
 			'<style:table-properties style:width="17cm" table:align="left" fo:margin-bottom="0.3cm"/>' +
 			'</style:style>' +
-			`<style:style style:name="${name}.A" style:family="table-column">` +
-			`<style:table-column-properties style:column-width="${widthA}cm"/>` +
-			'</style:style>' +
-			`<style:style style:name="${name}.B" style:family="table-column">` +
-			`<style:table-column-properties style:column-width="${widthB}cm"/>` +
-			'</style:style>',
+			widths.map((width, index) =>
+				`<style:style style:name="${columnName(name, index)}" style:family="table-column">` +
+				`<style:table-column-properties style:column-width="${width}cm"/>` +
+				'</style:style>',
+			).join(''),
 		).join('') +
 		'</office:automatic-styles>' +
 		'<office:body>' +
@@ -402,7 +430,7 @@ export function createMinutesOdt(document: MinutesDocument): Buffer {
 		logo +
 		paragraph('Title', 'Protokoll') +
 		paragraph('Subtitle', escapeXml(`${document.organizationItem.name} – ${sessionTitle}`)) +
-		table('Info', null, [
+		table('Info', infoColumns.length, null, [
 			[ 'Datum', formatDate(document.startDate ?? document.plannedDate) ],
 			[ 'Beginn', formatTime(document.startDate ?? document.plannedDate) ],
 			[ 'Ende', formatTime(document.endDate) ],

@@ -81,11 +81,13 @@ export default defineEventHandler(async (event) => {
 			name: group.groupName,
 			participants: group.members.map((member) => ({
 				name: formatPerson(member.person),
+				comment: group.membershipComments.get(member.person.id) ?? null,
 				status: member.status,
 			})),
 		})),
 		guests: members.guests.map((guest) => ({
 			name: formatPerson(guest.person),
+			comment: null,
 			status: guest.status,
 		})),
 		agenda,

@@ -64,28 +64,43 @@ export async function getSessionMembers(
 		person: withDisplayName(attendance.person),
 	}))
 
-	const groupsWithStatus = await Promise.all(groups.map(async (group) => ({
-		id: group.id,
-		groupName: group.groupName,
-		roleName: group.roleName,
-		members: (await Promise.all(group.members.map(async (member) =>
-			(await getEffectiveMembers(
+	const groupsWithStatus = await Promise.all(groups.map(async (group) => {
+		const effectiveMembers = (await Promise.all(group.members.map(async (member) =>
+			await getEffectiveMembersWithComments(
 				[ member.organizationItem ],
 				[ member.membershipType ],
 				session.plannedDate,
-			))
-				.map((person) => attendances
+			),
+		))).flat()
+
+		// A person reached by several memberships gets the comments of every way.
+		const membershipComments = new Map<string, string>()
+		for(const { person, comments } of effectiveMembers) {
+			if(!comments.length) continue
+			const comment = comments.join(' · ')
+			const known = membershipComments.get(person.id)
+			if(known?.split('; ').includes(comment)) continue
+			membershipComments.set(person.id, known ? `${known}; ${comment}` : comment)
+		}
+
+		return {
+			id: group.id,
+			groupName: group.groupName,
+			roleName: group.roleName,
+			members: effectiveMembers
+				.map(({ person }) => attendances
 					.find((attendance) => attendance.person.id === person.id) ??
 					{
 						id: null,
 						person,
 						status: null,
 					},
-				),
-		)))
-			.flat()
-			.sort(({ person: a }, { person: b }) => sortPerson(a, b)),
-	})))
+				)
+				.sort(({ person: a }, { person: b }) => sortPerson(a, b)),
+			/** The comments of the memberships by person, e.g. the role they hold */
+			membershipComments,
+		}
+	}))
 
 	return {
 		groups: groupsWithStatus,
