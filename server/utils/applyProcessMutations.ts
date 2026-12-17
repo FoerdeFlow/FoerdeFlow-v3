@@ -120,8 +120,8 @@ async function resolvePendingBudgetPlanItem(
 	if(!plan?.dataId) {
 		throw createError({
 			statusCode: 409,
-			message: 'Der beantragte Haushaltsplan, aus dem die Ausgabeermächtigung bezahlt ' +
-				'werden soll, wurde nicht angelegt oder geändert',
+			message: 'Der beantragte Haushaltsplan, aus dem bezahlt werden soll, wurde ' +
+				'nicht angelegt oder geändert',
 			data: { process: reference.process },
 		})
 	}
@@ -138,8 +138,8 @@ async function resolvePendingBudgetPlanItem(
 	if(!item) {
 		throw createError({
 			statusCode: 409,
-			message: 'Der Haushaltstitel, aus dem die Ausgabeermächtigung bezahlt werden ' +
-				'soll, kommt im genehmigten Haushaltsplan nicht vor',
+			message: 'Der Haushaltstitel, aus dem bezahlt werden soll, kommt im ' +
+				'genehmigten Haushaltsplan nicht vor',
 			data: { process: reference.process, ord: reference.ord },
 		})
 	}
@@ -487,13 +487,19 @@ async function createTravelPermit(
 	tx: ReturnType<typeof useDatabase>,
 	_dataId: string | null,
 	data: Omit<InferInsertModel<typeof travelPermits>, 'id'> & {
+		pendingBudgetPlanItem?: { process: string, ord: number } | null
 		items: Omit<InferInsertModel<typeof travelPermitItems>, 'id' | 'permit'>[]
 	},
 ) {
-	const { items, ...permit } = data
+	const { items, pendingBudgetPlanItem, ...permit } = data
+	// The plan the title was applied for in is approved by now, see
+	// `checkProcessDependencies`, so the title can be looked up.
+	const budgetPlanItem = pendingBudgetPlanItem
+		? await resolvePendingBudgetPlanItem(tx, pendingBudgetPlanItem)
+		: permit.budgetPlanItem ?? null
 	const [ result ] = await tx
 		.insert(travelPermits)
-		.values(permit)
+		.values({ ...permit, budgetPlanItem })
 		.returning({ id: travelPermits.id })
 
 	if(!result) {

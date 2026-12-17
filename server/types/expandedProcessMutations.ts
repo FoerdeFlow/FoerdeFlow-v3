@@ -254,6 +254,8 @@ interface TravelPermitProcessMutation {
 	budgetPlanItem: {
 		ord: number | null
 		title: string
+		/** Whether the title itself is still being applied for. */
+		pending?: boolean
 		plan: {
 			budget: {
 				name: string
@@ -261,6 +263,8 @@ interface TravelPermitProcessMutation {
 			}
 			startDate: string
 			endDate: string
+			/** Whether the plan is still being applied for. */
+			pending?: boolean
 		}
 	} | null
 	budget: {

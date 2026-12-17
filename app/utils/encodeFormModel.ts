@@ -138,33 +138,43 @@ const encoders = {
 			})),
 		}),
 	}),
-	travelPermits: (model: TravelPermitFormModel) => ({
-		data: JSON.stringify({
-			traveler: model.traveler?.id ?? null,
-			role: model.role?.id ?? null,
-			specialAllocation: model.specialAllocation?.id ?? null,
-			title: model.title,
-			description: model.description,
-			origin: model.origin,
-			destination: model.destination,
-			startDate: serializeDate(model.startDate),
-			endDate: serializeDate(model.endDate),
-			transportMode: model.transportMode?.id ?? null,
-			// Only asked for where the means of transport needs it, a reason
-			// left over from another one is dropped.
-			transportReason: model.transportMode?.reasonRequired
-				? model.transportReason?.id ?? null
-				: null,
-			type: model.type,
-			budgetPlanItem: model.type === 'planned' ? model.budgetPlanItem?.id ?? null : null,
-			items: model.items.map((item) => ({
-				ord: item.ord,
-				costType: item.costType?.id ?? null,
-				description: item.description,
-				amount: item.amount,
-			})),
-		}),
-	}),
+	travelPermits: (model: TravelPermitFormModel) => {
+		// A budget plan that is still being applied for has no rows yet, so its
+		// title is referenced by the process it is applied for in.
+		const chosen = model.type === 'planned' ? model.budgetPlanItem : null
+		const pending = chosen && 'pending' in chosen ? chosen : null
+
+		return {
+			data: JSON.stringify({
+				traveler: model.traveler?.id ?? null,
+				role: model.role?.id ?? null,
+				specialAllocation: model.specialAllocation?.id ?? null,
+				title: model.title,
+				description: model.description,
+				origin: model.origin,
+				destination: model.destination,
+				startDate: serializeDate(model.startDate),
+				endDate: serializeDate(model.endDate),
+				transportMode: model.transportMode?.id ?? null,
+				// Only asked for where the means of transport needs it, a reason
+				// left over from another one is dropped.
+				transportReason: model.transportMode?.reasonRequired
+					? model.transportReason?.id ?? null
+					: null,
+				type: model.type,
+				budgetPlanItem: pending ? null : chosen?.id ?? null,
+				pendingBudgetPlanItem: pending
+					? { process: pending.process, ord: pending.ord }
+					: null,
+				items: model.items.map((item) => ({
+					ord: item.ord,
+					costType: item.costType?.id ?? null,
+					description: item.description,
+					amount: item.amount,
+				})),
+			}),
+		}
+	},
 	travelAdvances: (model: TravelAdvanceFormModel) => ({
 		data: JSON.stringify({
 			permit: model.permit?.id ?? null,

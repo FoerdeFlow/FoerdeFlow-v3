@@ -235,7 +235,9 @@ async function encodeTravelPermit(
 					plan: false,
 				},
 			}) ?? null
-			: null,
+			: model.pendingBudgetPlanItem
+				? await encodePendingBudgetPlanItem(tx, model.pendingBudgetPlanItem)
+				: null,
 		budget: model.budget
 			? await tx.query.budgets.findFirst({
 				where: eq(budgets.id, model.budget),

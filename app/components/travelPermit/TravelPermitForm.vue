@@ -32,6 +32,13 @@ const startDate = computed(() => model.value.startDate instanceof Date
 const budget = computed(() => model.value.budgetPlanItem?.plan.budget ??
 	model.value.specialAllocation?.budget ?? model.value.role?.budget ?? null)
 
+/** Marks a title that is still being applied for, alone or with its plan. */
+const pendingNote = computed(() => {
+	const item = model.value.budgetPlanItem
+	if(!item || !('pending' in item)) return ''
+	return 'pending' in item.plan ? ' (Haushaltsplan beantragt)' : ' (beantragt)'
+})
+
 const total = computed(() => currencySum(...model.value.items.map((item) => item.amount)))
 
 const period = computed(() => model.value.startDate && model.value.endDate
@@ -129,6 +136,7 @@ template(v-if="props.selectedItem === 'travel-permit-budget'")
 		:role="model.role?.id ?? null"
 		:special-allocation="model.specialAllocation?.id ?? null"
 		:start-date="startDate"
+		:pending="rules.allowPendingBudgetPlan"
 		:readonly="presets.readonly('budgetPlanItem')"
 	)
 	p.kern-body(v-else-if="model.type === 'reserve'")
@@ -181,7 +189,7 @@ template(v-if="props.selectedItem === 'summary'")
 		:items=`[
 			{ key: 'Haushalt', value: formatBudget(budget) || '–' },
 			model.type === 'planned'
-				? { key: 'Haushaltstitel', value: model.budgetPlanItem ? formatBudgetPlanItem(model.budgetPlanItem) : '–' }
+				? { key: 'Haushaltstitel', value: model.budgetPlanItem ? formatBudgetPlanItem(model.budgetPlanItem) + pendingNote : '–' }
 				: { key: 'Herkunft der Mittel', value: 'Rücklage' },
 		]`
 		:readonly="props.readonly"
