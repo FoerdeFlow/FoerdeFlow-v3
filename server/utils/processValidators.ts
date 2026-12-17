@@ -35,89 +35,6 @@ function requireInitiatorPerson(context: MutationContext) {
 	return context.initiatorPerson
 }
 
-/**
- * Reads the budget of the plan a process applies for, so that a reference to
- * one of its titles can be checked against the origin of the applicant.
- *
- * A plan is either applied for as a whole or changed through a supplement, and
- * both carry their titles in the data of a single mutation. A title the
- * supplement merely changes exists already and is referenced directly, so only
- * the titles it adds can be referred to as applied for.
- *
- * @param tx - The transaction to read in
- * @param processId - The process the plan is applied for in
- * @param ord - The ordinal of the referenced title within that plan
- * @returns The id of the budget the plan belongs to
- * @throws When the process applies for no such title
- */
-async function referencedPendingBudget(
-	tx: ReturnType<typeof useDatabase>,
-	processId: string,
-	ord: number,
-) {
-	const mutations = await tx.query.workflowProcessMutations.findMany({
-		where: eq(workflowProcessMutations.process, processId),
-		with: {
-			mutation: true,
-		},
-		columns: {
-			data: true,
-		},
-	})
-	const applications = mutations.filter((item) =>
-		(item.mutation.table === 'budgetPlans' && item.mutation.action === 'create') ||
-		(item.mutation.table === 'budgetPlanItems' && item.mutation.action === 'update'))
-
-	const [ application ] = applications
-	if(applications.length !== 1 || !application) {
-		throw createError({
-			statusCode: 400,
-			message: 'Der referenzierte Prozess beantragt oder ändert nicht genau einen ' +
-				'Haushaltsplan',
-		})
-	}
-
-	const missing = createError({
-		statusCode: 400,
-		message: 'Der referenzierte Haushaltstitel kommt im beantragten Haushaltsplan nicht vor',
-	})
-
-	if(application.mutation.table === 'budgetPlans') {
-		const parsed = processSchemas.budgetPlans.create.safeParse(application.data)
-		if(!parsed.success || !parsed.data.items.some((item) => item.ord === ord)) throw missing
-		return parsed.data.budget
-	}
-
-	const parsed = storedBudgetPlanItemsUpdate.safeParse(application.data)
-	if(!parsed.success) throw missing
-
-	const item = parsed.data.items.find((entry) => entry.ord === ord)
-	if(!item) throw missing
-	if(item.id) {
-		throw createError({
-			statusCode: 400,
-			message: 'Der referenzierte Haushaltstitel besteht bereits und ist unmittelbar ' +
-				'auszuwählen',
-		})
-	}
-
-	const plan = await tx.query.budgetPlans.findFirst({
-		where: eq(budgetPlans.id, parsed.data.plan),
-		columns: {
-			budget: true,
-		},
-	})
-	if(!plan) {
-		throw createError({
-			statusCode: 400,
-			message: 'Der Haushaltsplan, der durch den referenzierten Prozess geändert wird, ' +
-				'wurde nicht gefunden',
-		})
-	}
-
-	return plan.budget
-}
-
 export const processValidators = {
 	budgetPlans: async (
 		tx: ReturnType<typeof useDatabase>,
@@ -201,28 +118,10 @@ export const processValidators = {
 		const reference = data.pendingBudgetPlanItem
 		if(!reference) return data
 
-		// Probing foreign process ids must not be possible, so the reference is
-		// only accepted if the applicant may see the process it points at.
-		await checkProcessPermissionTx(tx, reference.process)
-
-		const referenced = await tx.query.workflowProcesses.findFirst({
-			where: eq(workflowProcesses.id, reference.process),
-			columns: {
-				status: true,
-			},
-		})
-		if(referenced?.status === 'failed') {
-			throw createError({
-				statusCode: 400,
-				message: 'Der Antrag auf Genehmigung des referenzierten Haushaltsplans ' +
-					'wurde abgelehnt',
-			})
-		}
-
 		// The title is not in the database yet, so the budget of the plan it is
 		// applied for stands in for the title the authorization will later
 		// point at.
-		const budget = await referencedPendingBudget(tx, reference.process, reference.ord)
+		const { budget } = await checkPendingBudgetPlanItem(tx, reference)
 		await checkBudgetOrigin(tx, { budget }, context)
 
 		return data

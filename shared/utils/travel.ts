@@ -25,6 +25,8 @@ export interface TravelPermitMeta {
 	roles: string[] | null
 	/** The codes of the special allocations it accepts, `null` for all. */
 	specialAllocations: string[] | null
+	/** Whether a title of a budget plan that is still being applied for may be picked. */
+	allowPendingBudgetPlan: boolean
 }
 
 function readCodes(value: unknown): string[] | null {
@@ -61,6 +63,7 @@ export function travelPermitMeta(meta: unknown): TravelPermitMeta {
 		limits,
 		roles: readCodes(record.roles),
 		specialAllocations: readCodes(record.specialAllocations),
+		allowPendingBudgetPlan: record.allowPendingBudgetPlan === true,
 	}
 }
 

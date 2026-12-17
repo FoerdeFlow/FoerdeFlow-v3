@@ -8,6 +8,8 @@ const props = defineProps<{
 	specialAllocation: string | null
 	/** The first day of the journey, the plan in force then is offered. */
 	startDate: string | null
+	/** Whether titles of budget plans that are still being applied for may be picked. */
+	pending?: boolean
 	readonly?: boolean
 }>()
 
@@ -19,6 +21,7 @@ const query = computed(() => ({
 	role: props.role ?? undefined,
 	specialAllocation: props.specialAllocation ?? undefined,
 	startDate: props.startDate ?? undefined,
+	pending: props.pending ? 'true' : undefined,
 }))
 
 const { data } = useFetch('/api/travelPermits/budgetPlanItems', {
@@ -28,7 +31,22 @@ const { data } = useFetch('/api/travelPermits/budgetPlanItems', {
 	default: () => [],
 })
 
-const plan = computed(() => data.value[0]?.plan ?? model.value?.plan ?? null)
+const approvedItems = computed(() => data.value.filter((item) => !('pending' in item)))
+/** The titles a supplement adds to the plan in force. */
+const supplementItems = computed(() => data.value.filter((item) =>
+	'pending' in item && !('pending' in item.plan)))
+/** The titles of plans that are applied for as a whole. */
+const applicationItems = computed(() => data.value.filter((item) =>
+	'pending' in item && 'pending' in item.plan))
+/** The plans applied for as a whole, each with its titles. */
+const applications = computed(() => [ ...new Set(applicationItems.value.map((item) => item.plan.id)) ]
+	.map((planId) => {
+		const items = applicationItems.value.filter((item) => item.plan.id === planId)
+		return { id: planId, plan: items[0]?.plan ?? null, items }
+	}))
+
+const plan = computed(() => approvedItems.value[0]?.plan ?? supplementItems.value[0]?.plan ??
+	(model.value && !('pending' in model.value.plan) ? model.value.plan : null))
 
 const selectModel = computed({
 	get: () => model.value?.id ?? '',
@@ -46,6 +64,12 @@ const selectModel = computed({
 		:id="`${id}-hint`"
 	) {{ formatBudget(plan.budget) }}, Haushaltsperiode {{ formatBudgetPlan(plan) }}
 	.kern-hint(
+		v-else-if="!props.readonly && applications.length"
+		:id="`${id}-hint`"
+	)
+		| Für den Haushalt der Rolle oder der Sonderzuweisung gilt zu Reisebeginn noch kein
+		| Haushaltsplan, es kann aber ein Titel eines beantragten Plans gewählt werden.
+	.kern-hint(
 		v-else-if="!props.readonly"
 		:id="`${id}-hint`"
 	) Für den Haushalt der Rolle oder der Sonderzuweisung gilt zu Reisebeginn kein Haushaltsplan.
@@ -62,8 +86,27 @@ const selectModel = computed({
 				:value="model.id"
 			) {{ formatBudgetPlanItem(model) }}
 			option(
-				v-for="item of data"
+				v-for="item of approvedItems"
 				:key="item.id"
 				:value="item.id"
 			) {{ formatBudgetPlanItem(item) }}
+			optgroup(
+				v-if="supplementItems.length"
+				label="Beantragte Haushaltstitel"
+			)
+				option(
+					v-for="item of supplementItems"
+					:key="item.id"
+					:value="item.id"
+				) {{ formatBudgetPlanItem(item) }}
+			optgroup(
+				v-for="application of applications"
+				:key="application.id"
+				:label="`Beantragter Haushaltsplan ${formatBudgetPlan(application.plan)}`"
+			)
+				option(
+					v-for="item of application.items"
+					:key="item.id"
+					:value="item.id"
+				) {{ formatBudgetPlanItem(item) }}
 </template>

@@ -49,7 +49,12 @@ export function travelPermitRows(permit: TravelPermitEntry): TravelRow[] {
 			? {
 				key: 'Haushaltstitel',
 				value: `${formatBudgetPlanItem(permit.budgetPlanItem)}, ` +
-					`Haushaltsperiode ${formatBudgetPlan(permit.budgetPlanItem.plan)}`,
+					`Haushaltsperiode ${formatBudgetPlan(permit.budgetPlanItem.plan)}` +
+					(permit.budgetPlanItem.plan.pending
+						? ' (beantragt)'
+						: permit.budgetPlanItem.pending
+							? ' (Nachtrag beantragt)'
+							: ''),
 			}
 			: { key: 'Herkunft der Mittel', value: 'Rücklage' },
 		...permit.description ? [ { key: 'Erläuterung', value: permit.description } ] : [],

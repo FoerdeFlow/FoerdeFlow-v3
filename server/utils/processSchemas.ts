@@ -158,6 +158,13 @@ export const processSchemas = {
 			// The budget follows from the role or the special allocation, so only
 			// the title is chosen, and nothing at all for the reserve.
 			budgetPlanItem: z.uuid().nullable(),
+			// A title of a budget plan that is still being applied for, referenced
+			// like for an expense authorization. Only accepted if the workflow
+			// allows it, see `allowPendingBudgetPlan`.
+			pendingBudgetPlanItem: z.strictObject({
+				process: z.uuid(),
+				ord: z.number().int().positive(),
+			}).nullable().optional(),
 			items: z.array(z.strictObject({
 				ord: z.number().int().nonnegative(),
 				costType: z.uuid(),
@@ -167,7 +174,10 @@ export const processSchemas = {
 				.refine((items) => new Set(items.map((item) => item.ord)).size === items.length),
 		})
 			.refine((o) => o.endDate >= o.startDate)
-			.refine((o) => (o.type === 'planned') === (o.budgetPlanItem !== null)),
+			// A planned journey is paid from exactly one title, approved or
+			// applied for, a journey out of the reserve from none.
+			.refine((o) => (o.type === 'planned') ===
+				((o.budgetPlanItem !== null) !== !!o.pendingBudgetPlanItem)),
 		update: null,
 		delete: null,
 	},

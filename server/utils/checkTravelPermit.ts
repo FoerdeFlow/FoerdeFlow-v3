@@ -14,7 +14,8 @@ function refuse(statusMessage: string, statusCode = 400, data?: unknown): never 
  *
  * The budget follows from the special allocation if one is named, otherwise
  * from the role. A title has to belong to a plan of that budget which is in
- * force when the journey starts. A workflow that names roles or special
+ * force when the journey starts, or, if the workflow allows it, to a plan
+ * that is still being applied for and will be. A workflow that names roles or special
  * allocations in its meta data only grants permits for them; naming special
  * allocations makes one of them obligatory. A reason for the means of
  * transport that is restricted to certain roles may only be given in them.
@@ -89,6 +90,24 @@ export async function checkTravelPermit(
 		const startDate = data.startDate.toISOString().slice(0, 10)
 		if(startDate < item.plan.startDate || startDate > item.plan.endDate) {
 			refuse('Der Haushaltsplan des Titels gilt zu Reisebeginn nicht')
+		}
+	}
+
+	if(data.pendingBudgetPlanItem) {
+		if(!meta.allowPendingBudgetPlan) {
+			refuse('Dieser Workflow genehmigt keine Dienstreisen aus beantragten ' +
+				'Haushaltsplänen', 403)
+		}
+		// The title is not in the database yet, so the plan it is applied for
+		// is checked the way an approved one is.
+		const plan = await checkPendingBudgetPlanItem(tx, data.pendingBudgetPlanItem)
+		if(plan.budget !== budget) {
+			refuse('Der beantragte Haushaltstitel gehört nicht zum Haushalt der Rolle oder ' +
+				'der Haushaltssonderzuweisung')
+		}
+		const startDate = data.startDate.toISOString().slice(0, 10)
+		if(startDate < plan.startDate || startDate > plan.endDate) {
+			refuse('Der beantragte Haushaltsplan des Titels gilt zu Reisebeginn nicht')
 		}
 	}
 
